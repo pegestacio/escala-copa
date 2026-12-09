@@ -73,8 +73,8 @@ $('#m').innerHTML=`<div class="top"><h2>Dashboard</h2><span class="pill">${t.spl
 ${a.length?'':'<div class="al bad">Nenhum colaborador cadastrado. Comece em Colaboradores.</div>'}`}
 function filt(){return act().filter(e=>(!sec||e.setor===sec)&&(!q||(e.nome+e.mat).toLowerCase().includes(q.toLowerCase())))}
 function secOpts(v){return`<option value="">Todos os setores</option>`+S.sectors.map(s=>`<option ${v===s.id?'selected':''}>${esc(s.id)}</option>`).join('')}
-function gest(ro){const w=weeks(mon),cw=Math.min(wk,w.length-1),ds=ro===1?(wk>=0?w[cw]:days(mon)):w[cw],canE=!ro&&me.r!=='COLAB',pub=S.pub[mon];
-const mode=ro===1&&wk<0;const D=mode?days(mon):ds;
+function gest(ro){const w=weeks(mon),cw=Math.max(0,Math.min(wk,w.length-1)),ds=w[cw],canE=!ro&&me.r!=='COLAB',pub=S.pub[mon];
+const mode=wk<0;const D=mode?days(mon):ds;
 $('#m').innerHTML=`<div class="top"><h2>${ro?'Consulta de escalas':'Gestão de escalas'}</h2>${pub?'<span class="pill" style="background:#dcfce7">Publicada (versão oficial)</span>':'<span class="pill" style="background:#fef9c3">Rascunho</span>'}</div>
 <div class="card"><div class="tools"><input type="month" value="${mon}" onchange="mon=this.value;wk=0;go(view)"><select onchange="sec=this.value;go(view)">${secOpts(sec)}</select>
 <input placeholder="Buscar colaborador" value="${esc(q)}" onchange="q=this.value;go(view)">
@@ -86,7 +86,7 @@ ${ro&&!pub&&me.r==='COLAB'?'<div class="al bad">Escala ainda não publicada: dad
 ${filt().map(e=>`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td>${D.map(d=>{const s=st(e.id,d);return`<td class="c ${s} ${canE?'edit':''}" ${canE?`onclick="ed('${e.id}','${d}')" title="Clique para alterar"`:''}>${{W:'T',F:'F',S:'S',N:'–'}[s]}</td>`}).join('')}
 <td>${days(mon).filter(d=>st(e.id,d)==='S').length}</td></tr>`).join('')||'<tr><td colspan="9">Nenhum colaborador encontrado.</td></tr>'}</table></div>
 ${canE?`<p><small>${adm()?'Clique na célula para alternar Trabalho/Folga. Toda alteração é registrada.':'Líderes enviam solicitação de alteração, sujeita à aprovação do administrador.'}</small></p>`:''}</div>`}
-function ed(id,d){if(pub&&false)return;const cur=S.a[id+'|'+d]||'',nx=cur==='W'?'F':'W',e=S.emps.find(x=>x.id===id);
+function ed(id,d){const cur=S.a[id+'|'+d]||'',nx=cur==='W'?'F':'W',e=S.emps.find(x=>x.id===id);
 const j=prompt(`${adm()?'Alterar':'Solicitar alteração'} de ${e.nome} em ${d.split('-').reverse().join('/')} para ${nx==='W'?'TRABALHO':'FOLGA'}.\nJustificativa:`);if(j===null)return;if(!j.trim()){alert('Informe uma justificativa.');return}
 if(adm()){S.hist.push({id,d,ant:cur||'—',nov:nx,u:me.u,j:j.trim(),t:new Date().toLocaleString('pt-BR')});S.a[id+'|'+d]=nx;if(pd(d).getDay()===0&&nx==='W')alert('Atenção: domingo é dia de descanso semanal.')}
 else S.reqs.push({id,d,nov:nx,u:me.u,j:j.trim(),t:new Date().toLocaleString('pt-BR')});save();go(view)}
