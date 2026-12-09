@@ -27,7 +27,7 @@ td.c.edit{cursor:pointer}.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:
 <div id="login"><h2 style="margin-top:0;color:var(--navy)">Escala Copa<br><small style="color:var(--teal)">Estácio Copacabana</small></h2>
 <label>Usuário<input id="u" autocomplete="username"></label><label>Senha<input id="p" type="password" autocomplete="current-password"></label>
 <button onclick="login()" style="width:100%">Entrar</button><p id="le" style="color:var(--off)"></p>
-<small style="color:var(--mut)">Demonstração: admin/admin123, lider/lider123, colab/colab123</small></div>
+</div>
 <div id="app"><nav><h1>Escala Copa<br><span>Estácio Copacabana</span></h1><div id="menu" style="display:contents"></div></nav><main id="m"></main></div>
 <script>
 const $=s=>document.querySelector(s),DN=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],K='escalacopa.v1';
@@ -41,9 +41,9 @@ function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){alert('N�
 function login(){load();const x=S.users.find(v=>v.u===$('#u').value.trim()&&v.p===$('#p').value);if(!x){$('#le').textContent='Usuário ou senha incorretos.';return}
 me=x;$('#login').style.display='none';$('#app').style.display='block';menu();go('dash')}
 const adm=()=>me.r==='ADMIN',ld=()=>me.r==='LIDER';
-function menu(){const it=[['dash','Dashboard'],['esc','Gestão de escalas',1],['emp','Colaboradores',1],['cob','Cobertura',1],['cons','Consulta de escalas'],['hist','Histórico',1]];
-$('#menu').innerHTML=it.filter(i=>!i[2]||me.r!=='COLAB').map(i=>`<a data-v="${i[0]}" onclick="go('${i[0]}')">${i[1]}</a>`).join('')+`<a onclick="location.reload()" style="margin-top:auto">Sair (${esc(me.n)})</a>`}
-function go(v){view=v;document.querySelectorAll('nav a[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===v));({dash,esc:gest,emp,cob,cons:()=>gest(1),hist})[v]()}
+function menu(){const it=[['dash','Dashboard'],['esc','Gestão de escalas',1],['emp','Colaboradores',1],['cob','Cobertura',1],['cons','Consulta de escalas'],['hist','Histórico',1],['usr','Usuários',1]];
+$('#menu').innerHTML=it.filter(i=>(!i[2]||me.r!=='COLAB')&&(i[0]!=='usr'||adm())).map(i=>`<a data-v="${i[0]}" onclick="go('${i[0]}')">${i[1]}</a>`).join('')+`<a onclick="location.reload()" style="margin-top:auto">Sair (${esc(me.n)})</a>`}
+function go(v){view=v;document.querySelectorAll('nav a[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===v));({dash,esc:gest,emp,cob,cons:()=>gest(1),hist,usr})[v]()}
 function days(m){const[y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate();return[...Array(n)].map((_,i)=>iso(new Date(y,mo-1,i+1)))}
 // status efetivo: W trabalha, F folga, N não cadastrado; sábado trabalhado vira S
 function st(id,d){const v=S.a[id+'|'+d];if(!v)return pd(d).getDay()===0?'F':'N';return v==='W'&&pd(d).getDay()===6?'S':v}
@@ -117,5 +117,11 @@ $('#m').innerHTML=`<div class="top"><h2>Histórico</h2></div>${rq.length?`<div c
 ${adm()?` <button onclick="ap(${r.i},1)">Aprovar</button> <button class="d" onclick="ap(${r.i},0)">Recusar</button>`:''}</div>`).join('')}</div>`:''}
 <div class="card tw"><table><tr><th>Data/hora</th><th>Colaborador</th><th>Dia</th><th>Anterior</th><th>Nova</th><th>Usuário</th><th>Justificativa</th></tr>
 ${[...S.hist].reverse().map(h=>`<tr><td>${h.t}</td><td>${esc(nm(h.id))}</td><td>${esc(h.d)}</td><td>${esc(h.ant)}</td><td>${esc(h.nov)}</td><td>${esc(h.u)}</td><td>${esc(h.j)}</td></tr>`).join('')||'<tr><td colspan="7">Nenhuma alteração registrada.</td></tr>'}</table></div>`}
+function usr(){$('#m').innerHTML=`<div class="top"><h2>Usuários</h2></div><div class="card"><h3>Novo usuário</h3><div class="tools"><input id="nu" placeholder="Usuário"><input id="nn" placeholder="Nome"><input id="np" type="password" placeholder="Senha (mín. 6)"><select id="nr"><option value="ADMIN">Administrador</option><option value="LIDER">Líder</option><option value="COLAB">Colaborador</option></select><button onclick="su()">Salvar</button></div></div>
+<div class="card tw"><table><tr><th>Usuário</th><th>Nome</th><th>Perfil</th><th></th></tr>${S.users.map((x,i)=>`<tr><td>${esc(x.u)}</td><td>${esc(x.n)}</td><td>${{ADMIN:'Administrador',LIDER:'Líder',COLAB:'Colaborador'}[x.r]}</td><td><button class="g" onclick="pw(${i})">Alterar senha</button> <button class="d" onclick="du(${i})">Excluir</button></td></tr>`).join('')}</table></div>`}
+function su(){const u=$('#nu').value.trim(),p=$('#np').value;if(!u||p.length<6){alert('Informe usuário e senha com pelo menos 6 caracteres.');return}
+if(S.users.some(x=>x.u===u)){alert('Usuário já existe.');return}S.users.push({u,p,r:$('#nr').value,n:$('#nn').value.trim()||u});save();usr()}
+function pw(i){const p=prompt('Nova senha (mín. 6 caracteres):');if(p===null)return;if(p.length<6){alert('Senha muito curta.');return}S.users[i].p=p;save();alert('Senha alterada.')}
+function du(i){const x=S.users[i];if(x.u===me.u){alert('Você não pode excluir o próprio usuário.');return}if(!confirm('Excluir o usuário '+x.u+'?'))return;S.users.splice(i,1);save();usr()}
 function ap(i,y){const r=S.reqs[i];if(y){const cur=S.a[r.id+'|'+r.d]||'—';S.a[r.id+'|'+r.d]=r.nov;S.hist.push({id:r.id,d:r.d,ant:cur,nov:r.nov,u:r.u+' (aprovado por '+me.u+')',j:r.j,t:new Date().toLocaleString('pt-BR')})}S.reqs.splice(i,1);save();hist()}
 </script></body></html>
