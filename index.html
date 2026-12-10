@@ -28,10 +28,10 @@ td.c.edit{cursor:pointer}.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:
 .cd.sb{background:#dbeafe}.cd.sel{border-color:var(--teal)}#pr{display:none}
 @media(max-width:760px){.cd{min-height:56px;font-size:11px;padding:3px}.cd small:nth-of-type(n+2){display:none}}
 @media print{nav,main{display:none!important}#pr{display:block}@page{size:landscape;margin:10mm}#pr table{font-size:9px}#pr section+section{break-before:page}#pr td.c{min-width:0;padding:3px}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-</style><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script></head><body>
+</style><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><script src="config.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script></head><body>
 <div id="login"><h2 style="margin-top:0;color:var(--navy)">Escala Copa<br><small style="color:var(--teal)">Estácio Copacabana</small></h2>
-<label>Usuário<input id="u" autocomplete="username"></label><label>Senha<input id="p" type="password" autocomplete="current-password"></label>
-<button onclick="login()" style="width:100%">Entrar</button><p id="le" style="color:var(--off)"></p>
+<label>E-mail<input id="u" type="email" autocomplete="username"></label><label>Senha<input id="p" type="password" autocomplete="current-password"></label>
+<button onclick="login()" style="width:100%">Entrar</button><button class="g" onclick="signup()" style="width:100%;margin-top:8px">Criar conta</button><p id="le" style="color:var(--off)"></p>
 </div>
 <div id="app"><nav><h1>Escala Copa<br><span>Estácio Copacabana</span></h1><div id="menu" style="display:contents"></div></nav><main id="m"></main><div id="pr"></div></div>
 <script>
@@ -41,13 +41,26 @@ const pd=s=>new Date(s+'T12:00:00'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({
 let S,me,view='dash',mon=iso(new Date()).slice(0,7),sec='',q='',wk=0;
 function seed(){return{users:[{u:'admin',p:'admin123',r:'ADMIN',n:'Administração'},{u:'lider',p:'lider123',r:'LIDER',n:'Líder'},{u:'colab',p:'colab123',r:'COLAB',n:'Colaborador'}],
 sectors:[{id:'Secretaria',min:3},{id:'Sala de Matrícula',min:2},{id:'Sala dos Professores',min:1}],emps:[],a:{},pub:{},hist:[],reqs:[]}}
-function load(){try{S=JSON.parse(localStorage.getItem(K))||seed()}catch(e){S=seed()}if(!S.sectors.some(x=>x.id==='Vigia/Inspetoria'))S.sectors.push({id:'Vigia/Inspetoria',min:1})}
-function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){alert('Não foi possível salvar os dados neste navegador.')}}
-function login(){load();const x=S.users.find(v=>v.u===$('#u').value.trim()&&v.p===$('#p').value);if(!x){$('#le').textContent='Usuário ou senha incorretos.';return}
-me=x;$('#login').style.display='none';$('#app').style.display='block';menu();go('dash')}
+let sb,uid;
+const msg=t=>{$('#le').textContent=t};
+async function boot(){if(!window.SUPA_URL||window.SUPA_URL.includes('COLE')){msg('Configure o arquivo config.js com a URL e a chave do Supabase.');return}
+sb=supabase.createClient(SUPA_URL,SUPA_KEY);const{data}=await sb.auth.getSession();if(data.session)await enter(data.session.user)}
+async function enter(user){const{data,error}=await sb.from('workspaces').select('data').eq('owner',user.id).maybeSingle();
+if(error){msg('Erro ao carregar os dados: '+error.message);return}
+uid=user.id;let novo=false;S=data&&data.data&&data.data.sectors?data.data:null;
+if(!S){novo=true;S=seed();try{const o=localStorage.getItem(K);if(o&&confirm('Encontramos escalas salvas neste navegador. Importar para a sua conta?')){S=JSON.parse(o)}}catch(e){}}
+S.users=[];S.sectors=S.sectors||[];if(!S.sectors.some(x=>x.id==='Vigia/Inspetoria'))S.sectors.push({id:'Vigia/Inspetoria',min:1});
+me={u:user.email,r:'ADMIN',n:user.email};$('#login').style.display='none';$('#app').style.display='block';menu();go('dash');if(novo)save()}
+function save(){if(!sb||!uid)return;sb.from('workspaces').upsert({owner:uid,data:S,updated_at:new Date().toISOString()}).then(r=>{if(r.error)alert('Erro ao salvar na nuvem: '+r.error.message)})}
+async function login(){if(!sb){msg('Supabase não configurado.');return}msg('');const{data,error}=await sb.auth.signInWithPassword({email:$('#u').value.trim(),password:$('#p').value});
+if(error){msg('E-mail ou senha incorretos.');return}await enter(data.user)}
+async function signup(){if(!sb){msg('Supabase não configurado.');return}const e=$('#u').value.trim(),p=$('#p').value;if(!e||p.length<6){msg('Informe e-mail e senha com pelo menos 6 caracteres.');return}
+const{data,error}=await sb.auth.signUp({email:e,password:p});if(error){msg(error.message);return}
+if(data.session)await enter(data.user);else msg('Conta criada. Confirme o e-mail que você recebeu e depois entre.')}
+async function sair(){await sb.auth.signOut();location.reload()}
 const adm=()=>me.r==='ADMIN',ld=()=>me.r==='LIDER';
 function menu(){const it=[['dash','Dashboard'],['esc','Gestão de escalas',1],['emp','Colaboradores',1],['cob','Cobertura',1],['cal','Calendário'],['cons','Consulta de escalas'],['hist','Histórico',1],['usr','Usuários',1]];
-$('#menu').innerHTML=it.filter(i=>(!i[2]||me.r!=='COLAB')&&(i[0]!=='usr'||adm())).map(i=>`<a data-v="${i[0]}" onclick="go('${i[0]}')">${i[1]}</a>`).join('')+`<a onclick="location.reload()" style="margin-top:auto">Sair (${esc(me.n)})</a>`}
+$('#menu').innerHTML=it.filter(i=>(!i[2]||me.r!=='COLAB')&&i[0]!=='usr').map(i=>`<a data-v="${i[0]}" onclick="go('${i[0]}')">${i[1]}</a>`).join('')+`<a onclick="sair()" style="margin-top:auto">Sair (${esc(me.n)})</a>`}
 function go(v){view=v;document.querySelectorAll('nav a[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===v));({dash,esc:plan,emp,cob,cons:()=>gest(1),cal,hist,usr})[v]()}
 function days(m){const[y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate();return[...Array(n)].map((_,i)=>iso(new Date(y,mo-1,i+1)))}
 // status efetivo: W trabalha, F folga, N não cadastrado; sábado trabalhado vira S
@@ -187,4 +200,4 @@ function clo(d,on){if(!adm())return;const j=prompt('Justificativa (ex.: recesso,
 S.closed=S.closed||{};if(on){S.closed[d]=1;S.emps.forEach(e=>{S.a[e.id+'|'+d]='F'})}else{delete S.closed[d];S.emps.forEach(e=>{delete S.a[e.id+'|'+d]})}
 S.hist.push({id:'—',d,ant:on?'Dia normal':'Sem expediente',nov:on?'Sem expediente':'Dia normal',u:me.u,j:j.trim()||'—',t:new Date().toLocaleString('pt-BR')});save();cal()}
 function ap(i,y){const r=S.reqs[i];if(y){const cur=S.a[r.id+'|'+r.d]||'—';S.a[r.id+'|'+r.d]=r.nov;S.hist.push({id:r.id,d:r.d,ant:cur,nov:r.nov,u:r.u+' (aprovado por '+me.u+')',j:r.j,t:new Date().toLocaleString('pt-BR')})}S.reqs.splice(i,1);save();hist()}
-</script></body></html>
+boot()</script></body></html>
