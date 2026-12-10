@@ -23,12 +23,17 @@ td.c.edit{cursor:pointer}.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:
 .al{padding:10px;border-radius:8px;margin:6px 0}.al.bad{background:#fee2e2;color:#991b1b}.al.good{background:#dcfce7;color:#166534}
 .pill{padding:2px 8px;border-radius:99px;font-size:12px;background:#e2e8f0}.leg span{margin-right:12px;font-size:13px}.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 @media(max-width:760px){nav{position:static;width:auto;flex-direction:row;flex-wrap:wrap}nav h1{width:100%}main{margin:0;padding:12px}}
-</style></head><body>
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.ch{font-weight:600;text-align:center;color:var(--mut);font-size:13px}
+.cd{background:#f8fafc;border:2px solid #e2e8f0;border-radius:8px;min-height:74px;padding:5px;cursor:pointer;font-size:12px;overflow:hidden}.cd small{display:block;color:var(--mut)}
+.cd.sb{background:#dbeafe}.cd.sel{border-color:var(--teal)}#pr{display:none}
+@media(max-width:760px){.cd{min-height:56px;font-size:11px;padding:3px}.cd small:nth-of-type(n+2){display:none}}
+@media print{nav,main{display:none!important}#pr{display:block}@page{size:landscape;margin:10mm}#pr table{font-size:9px}#pr td.c{min-width:0;padding:3px}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script></head><body>
 <div id="login"><h2 style="margin-top:0;color:var(--navy)">Escala Copa<br><small style="color:var(--teal)">Estácio Copacabana</small></h2>
 <label>Usuário<input id="u" autocomplete="username"></label><label>Senha<input id="p" type="password" autocomplete="current-password"></label>
 <button onclick="login()" style="width:100%">Entrar</button><p id="le" style="color:var(--off)"></p>
 </div>
-<div id="app"><nav><h1>Escala Copa<br><span>Estácio Copacabana</span></h1><div id="menu" style="display:contents"></div></nav><main id="m"></main></div>
+<div id="app"><nav><h1>Escala Copa<br><span>Estácio Copacabana</span></h1><div id="menu" style="display:contents"></div></nav><main id="m"></main><div id="pr"></div></div>
 <script>
 const $=s=>document.querySelector(s),DN=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],K='escalacopa.v1';
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -36,14 +41,14 @@ const pd=s=>new Date(s+'T12:00:00'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({
 let S,me,view='dash',mon=iso(new Date()).slice(0,7),sec='',q='',wk=0;
 function seed(){return{users:[{u:'admin',p:'admin123',r:'ADMIN',n:'Administração'},{u:'lider',p:'lider123',r:'LIDER',n:'Líder'},{u:'colab',p:'colab123',r:'COLAB',n:'Colaborador'}],
 sectors:[{id:'Secretaria',min:3},{id:'Sala de Matrícula',min:2},{id:'Sala dos Professores',min:1}],emps:[],a:{},pub:{},hist:[],reqs:[]}}
-function load(){try{S=JSON.parse(localStorage.getItem(K))||seed()}catch(e){S=seed()}}
+function load(){try{S=JSON.parse(localStorage.getItem(K))||seed()}catch(e){S=seed()}if(!S.sectors.some(x=>x.id==='Vigia/Inspetoria'))S.sectors.push({id:'Vigia/Inspetoria',min:1})}
 function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){alert('Não foi possível salvar os dados neste navegador.')}}
 function login(){load();const x=S.users.find(v=>v.u===$('#u').value.trim()&&v.p===$('#p').value);if(!x){$('#le').textContent='Usuário ou senha incorretos.';return}
 me=x;$('#login').style.display='none';$('#app').style.display='block';menu();go('dash')}
 const adm=()=>me.r==='ADMIN',ld=()=>me.r==='LIDER';
-function menu(){const it=[['dash','Dashboard'],['esc','Gestão de escalas',1],['emp','Colaboradores',1],['cob','Cobertura',1],['cons','Consulta de escalas'],['hist','Histórico',1],['usr','Usuários',1]];
+function menu(){const it=[['dash','Dashboard'],['esc','Gestão de escalas',1],['emp','Colaboradores',1],['cob','Cobertura',1],['cal','Calendário'],['cons','Consulta de escalas'],['hist','Histórico',1],['usr','Usuários',1]];
 $('#menu').innerHTML=it.filter(i=>(!i[2]||me.r!=='COLAB')&&(i[0]!=='usr'||adm())).map(i=>`<a data-v="${i[0]}" onclick="go('${i[0]}')">${i[1]}</a>`).join('')+`<a onclick="location.reload()" style="margin-top:auto">Sair (${esc(me.n)})</a>`}
-function go(v){view=v;document.querySelectorAll('nav a[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===v));({dash,esc:gest,emp,cob,cons:()=>gest(1),hist,usr})[v]()}
+function go(v){view=v;document.querySelectorAll('nav a[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===v));({dash,esc:plan,emp,cob,cons:()=>gest(1),cal,hist,usr})[v]()}
 function days(m){const[y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate();return[...Array(n)].map((_,i)=>iso(new Date(y,mo-1,i+1)))}
 // status efetivo: W trabalha, F folga, N não cadastrado; sábado trabalhado vira S
 function st(id,d){const v=S.a[id+'|'+d];if(!v)return pd(d).getDay()===0?'F':'N';return v==='W'&&pd(d).getDay()===6?'S':v}
@@ -123,5 +128,52 @@ function su(){const u=$('#nu').value.trim(),p=$('#np').value;if(!u||p.length<6){
 if(S.users.some(x=>x.u===u)){alert('Usuário já existe.');return}S.users.push({u,p,r:$('#nr').value,n:$('#nn').value.trim()||u});save();usr()}
 function pw(i){const p=prompt('Nova senha (mín. 6 caracteres):');if(p===null)return;if(p.length<6){alert('Senha muito curta.');return}S.users[i].p=p;save();alert('Senha alterada.')}
 function du(i){const x=S.users[i];if(x.u===me.u){alert('Você não pode excluir o próprio usuário.');return}if(!confirm('Excluir o usuário '+x.u+'?'))return;S.users.splice(i,1);save();usr()}
+let cdd='';
+function cal(){const D=days(mon),a=filt(),fi=pd(D[0]).getDay(),canE=me.r!=='COLAB';
+const cells=[...Array(fi)].map(()=>'<div></div>').concat(D.map(d=>{const sat=pd(d).getDay()===6,w=a.filter(e=>S.a[e.id+'|'+d]==='W'),f=a.filter(e=>st(e.id,d)==='F').length;
+return`<div class="cd ${sat?'sb':''} ${d===cdd?'sel':''}" onclick="cdd='${d}';cal()"><b>${d.slice(8)}</b><small>T ${w.length} · F ${f}</small>${sat&&w.length?`<small>${w.map(e=>esc(e.nome.split(' ')[0])).join(', ')}</small>`:''}</div>`}));
+let pn='';if(cdd){pn=`<div class="card"><h3>${cdd.split('-').reverse().join('/')} (${DN[pd(cdd).getDay()]})</h3>${canE?`<div class="tools"><input id="cj" placeholder="Justificativa (obrigatória)" style="min-width:260px">${adm()?'':'<small>Será enviada como solicitação ao administrador.</small>'}</div>`:''}
+<div class="tw"><table>${a.map(e=>{const v=S.a[e.id+'|'+cdd]||'';return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${canE?'':'disabled'} onchange="setd('${e.id}','${cdd}',this.value)"><option value="" ${v===''?'selected':''}>—</option><option value="W" ${v==='W'?'selected':''}>Trabalha</option><option value="F" ${v==='F'?'selected':''}>Folga</option></select></td></tr>`}).join('')||'<tr><td>Nenhum colaborador.</td></tr>'}</table></div></div>`}
+$('#m').innerHTML=`<div class="top"><h2>Calendário</h2><div class="tools"><button class="g" onclick="pdf()">Exportar PDF</button><button onclick="xl()">Exportar Excel</button></div></div>
+<div class="card"><div class="tools"><input type="month" value="${mon}" onchange="mon=this.value;cdd='';cal()"><select onchange="sec=this.value;cal()">${secOpts(sec)}</select></div>
+<p><small>Sábados em azul mostram quem trabalha. Clique em um dia para marcar trabalho ou folga de cada colaborador. T = trabalham, F = de folga.</small></p>
+<div class="cal">${DN.map(n=>`<div class="ch">${n}</div>`).join('')}${cells.join('')}</div></div>${pn}`}
+function setd(id,d,v){const j=($('#cj')||{}).value?.trim();if(!j){alert('Informe a justificativa antes de alterar.');cal();return}
+const cur=S.a[id+'|'+d]||'',t=new Date().toLocaleString('pt-BR');
+if(adm()){if(v)S.a[id+'|'+d]=v;else delete S.a[id+'|'+d];S.hist.push({id,d,ant:cur||'—',nov:v||'—',u:me.u,j,t})}
+else{if(!v){alert('Líderes só podem solicitar Trabalho ou Folga.');cal();return}S.reqs.push({id,d,nov:v,u:me.u,j,t});alert('Solicitação enviada ao administrador.')}
+save();cal()}
+function mx(){const D=days(mon);return[['Colaborador','Setor',...D.map(d=>d.slice(8)+' '+DN[pd(d).getDay()]),'Sáb. trabalhados'],...filt().map(e=>[e.nome,e.setor,...D.map(d=>({W:'T',F:'F',S:'S',N:'-'}[st(e.id,d)])),D.filter(d=>st(e.id,d)==='S').length])]}
+function xl(){if(typeof XLSX==='undefined'){alert('A biblioteca do Excel não carregou. Verifique a conexão e recarregue a página.');return}
+const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(mx()),'Escala '+mon);XLSX.writeFile(wb,'escala-copa-'+mon+'.xlsx')}
+function pdf(){const m=mx(),D=days(mon);$('#pr').innerHTML=`<h2>Escala Copa – Estácio Copacabana · ${mon.split('-').reverse().join('/')}${sec?' · '+esc(sec):''}</h2><p>T = trabalho · F = folga · S = sábado trabalhado · - = não cadastrado</p>
+<table><tr>${m[0].map((h,i)=>`<th>${esc(String(h).replace(' ','<br>'))}</th>`.replace('&lt;br&gt;','<br>')).join('')}</tr>${m.slice(1).map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td>${r.slice(2,-1).map(v=>`<td class="c ${{T:'W',F:'F',S:'S','-':'N'}[v]}">${v}</td>`).join('')}<td>${r[r.length-1]}</td></tr>`).join('')}</table>`;window.print()}
+const addD=(d,n)=>{const t=pd(d);t.setDate(t.getDate()+n);return iso(t)},satD=()=>days(mon).filter(d=>pd(d).getDay()===6);
+function stp(id,off,sats,silent){if(S.pub[mon]&&!silent){const j=prompt('Esta escala já está publicada. Justificativa da alteração:');if(j===null||!j.trim()){plan();return false}
+S.hist.push({id,d:mon,ant:'Escala publicada',nov:'Folga '+(off?DN[off]:'—')+' · '+sats.size+' sáb.',u:me.u,j:j.trim(),t:new Date().toLocaleString('pt-BR')})}
+(S.off=S.off||{})[mon+'|'+id]=off;days(mon).forEach(d=>{const w=pd(d).getDay();
+S.a[id+'|'+d]=w===0?'F':w===6?(sats.has(d)?'W':'F'):(sats.has(addD(d,6-w))&&off===w?'F':'W')});return true}
+function cur(id){return{off:((S.off||{})[mon+'|'+id])||'',sats:new Set(satD().filter(d=>S.a[id+'|'+d]==='W'))}}
+function poff(id,v){if(!adm())return;const c=cur(id);if(stp(id,v===''?'':+v,c.sats)){save();plan()}}
+function psat(id,d,on){if(!adm())return;const c=cur(id);on?c.sats.add(d):c.sats.delete(d);if(stp(id,c.off,c.sats)){save();plan()}}
+function base(){const n=filt().filter(e=>!days(mon).some(d=>S.a[e.id+'|'+d]));if(!n.length){alert('Todos já têm escala neste mês.');return}
+n.forEach(e=>stp(e.id,'',new Set(),true));save();plan()}
+function plan(){const a=filt(),sd=satD(),A=adm(),pub=S.pub[mon],pr=problems(mon);
+$('#m').innerHTML=`<div class="top"><h2>Gestão de escalas</h2>${pub?'<span class="pill" style="background:#dcfce7">Publicada</span>':'<span class="pill" style="background:#fef9c3">Rascunho</span>'}</div>
+<div class="card"><div class="tools"><input type="month" value="${mon}" onchange="mon=this.value;plan()"><select onchange="sec=this.value;plan()">${secOpts(sec)}</select><input placeholder="Buscar colaborador" value="${esc(q)}" onchange="q=this.value;plan()">
+${A?'<button class="g" onclick="base()">Gerar escala base</button><span style="display:inline-flex;gap:6px"><select id="rn"><option value="1">Próximo mês</option><option value="2">Próximos 2 meses</option><option value="3">Próximos 3 meses</option><option value="6">Próximos 6 meses</option><option value="y">Até dezembro</option></select><button class="g" onclick="rep()">Replicar</button></span><button onclick="pb()">Publicar</button>':''}</div>
+<p><small>1) Escolha o dia de folga na semana. 2) Marque os sábados em que a pessoa trabalha. O mês é montado sozinho: domingo sempre folga, e a folga da semana vale nas semanas com sábado trabalhado. Ajustes de um dia específico ficam no Calendário.${A?'':' Somente o administrador edita aqui.'}</small></p>
+<div class="tw"><table><tr><th>Colaborador</th><th>Setor</th><th>Folga na semana</th>${sd.map(d=>`<th style="text-align:center">Sáb ${d.slice(8)}</th>`).join('')}<th></th></tr>
+${a.map(e=>{const c=cur(e.id),warn=c.sats.size&&!c.off;return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${A?'':'disabled'} onchange="poff('${e.id}',this.value)"><option value="">Escolher</option>${[1,2,3,4,5].map(w=>`<option value="${w}" ${c.off===w?'selected':''}>${DN[w]}</option>`).join('')}</select></td>
+${sd.map(d=>`<td style="text-align:center"><input type="checkbox" style="width:20px;height:20px" ${A?'':'disabled'} ${c.sats.has(d)?'checked':''} onchange="psat('${e.id}','${d}',this.checked)"></td>`).join('')}<td style="color:var(--off)">${warn?'Escolha a folga':''}</td></tr>`}).join('')||'<tr><td colspan="9">Nenhum colaborador. Cadastre em Colaboradores.</td></tr>'}</table></div></div>
+${pr.length?`<div class="card"><h3>Alertas (${pr.length})</h3>${pr.slice(0,6).map(x=>`<div class="al bad">${esc(x)}</div>`).join('')}${pr.length>6?'<small>e mais '+(pr.length-6)+'…</small>':''}</div>`:a.length?'<div class="al good">Nenhuma inconsistência neste mês.</div>':''}`}
+const nm=(m,k)=>{const[y,o]=m.split('-').map(Number);return iso(new Date(y,o-1+k,1)).slice(0,7)};
+function rep(){const org=mon,v=$('#rn').value,n=v==='y'?12-+org.slice(5):+v;if(n<1){alert('Este já é o último mês do ano.');return}
+const src=satD(),L=filt().filter(e=>days(org).some(d=>S.a[e.id+'|'+d])).map(e=>({e,off:cur(e.id).off,ix:src.map((d,i)=>S.a[e.id+'|'+d]==='W'?i:-1).filter(i=>i>=0)}));
+if(!L.length){alert('Monte a escala deste mês antes de replicar.');return}
+if(!confirm(`Replicar a escala de ${org} (${L.length} colaborador(es)) para os próximos ${n} mês(es)?\nA escala desses colaboradores nos meses de destino será substituída. Meses já publicados são ignorados.`))return;
+const ok=[],sk=[];for(let k=1;k<=n;k++){const m=nm(org,k);if(S.pub[m]){sk.push(m);continue}mon=m;const sd=satD();L.forEach(x=>stp(x.e.id,x.off,new Set(x.ix.map(i=>sd[i]).filter(Boolean)),true));ok.push(m)}
+mon=org;S.hist.push({id:'—',d:org,ant:'—',nov:'Replicada para '+ok.join(', '),u:me.u,j:'Replicação de escala mensal',t:new Date().toLocaleString('pt-BR')});save();
+alert('Replicado para: '+(ok.join(', ')||'nenhum mês')+(sk.length?'\nIgnorados (já publicados): '+sk.join(', '):'')+'\n\nOs sábados foram copiados pela ordem (1º sábado, 2º sábado...). Revise cada mês antes de publicar.');plan()}
 function ap(i,y){const r=S.reqs[i];if(y){const cur=S.a[r.id+'|'+r.d]||'—';S.a[r.id+'|'+r.d]=r.nov;S.hist.push({id:r.id,d:r.d,ant:cur,nov:r.nov,u:r.u+' (aprovado por '+me.u+')',j:r.j,t:new Date().toLocaleString('pt-BR')})}S.reqs.splice(i,1);save();hist()}
 </script></body></html>
