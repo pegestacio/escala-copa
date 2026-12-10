@@ -151,22 +151,22 @@ function phtml(){const m=mx();return`<section><h2>Escala Copa – Estácio Copac
 function pdf(){$('#pr').innerHTML=phtml();window.print()}
 function pdfAll(){const ms=[...new Set(Object.keys(S.a).map(k=>k.split('|')[1].slice(0,7)))].sort();if(!ms.length){alert('Não há escalas cadastradas.');return}
 const org=mon;let h='';ms.forEach(m=>{mon=m;h+=phtml()});mon=org;$('#pr').innerHTML=h;window.print()}
-const addD=(d,n)=>{const t=pd(d);t.setDate(t.getDate()+n);return iso(t)},satD=()=>days(mon).filter(d=>pd(d).getDay()===6);
+const addD=(d,n)=>{const t=pd(d);t.setDate(t.getDate()+n);return iso(t)},satD=()=>days(mon).filter(d=>pd(d).getDay()===6),spD=()=>{const D=days(mon),l=D[D.length-1],w=pd(l).getDay();return w>=1&&w<=5?addD(l,6-w):null},satX=()=>{const a=satD(),x=spD();return x?[...a,x]:a};
 function stp(id,off,sats,silent){if(S.pub[mon]&&!silent){const j=prompt('Esta escala já está publicada. Justificativa da alteração:');if(j===null||!j.trim()){plan();return false}
 S.hist.push({id,d:mon,ant:'Escala publicada',nov:'Folga '+(off?DN[off]:'—')+' · '+sats.size+' sáb.',u:me.u,j:j.trim(),t:new Date().toLocaleString('pt-BR')})}
 (S.off=S.off||{})[mon+'|'+id]=off;days(mon).forEach(d=>{const w=pd(d).getDay();
-S.a[id+'|'+d]=(S.closed&&S.closed[d])||w===0?'F':w===6?(sats.has(d)?'W':'F'):(sats.has(addD(d,6-w))&&off===w?'F':'W')});return true}
-function cur(id){return{off:((S.off||{})[mon+'|'+id])||'',sats:new Set(satD().filter(d=>S.a[id+'|'+d]==='W'))}}
+S.a[id+'|'+d]=(S.closed&&S.closed[d])||w===0?'F':w===6?(sats.has(d)?'W':'F'):(sats.has(addD(d,6-w))&&off===w?'F':'W')});const sp=spD();if(sp&&!S.pub[sp.slice(0,7)])S.a[id+'|'+sp]=(S.closed&&S.closed[sp])?'F':(sats.has(sp)?'W':'F');return true}
+function cur(id){return{off:((S.off||{})[mon+'|'+id])||'',sats:new Set(satX().filter(d=>S.a[id+'|'+d]==='W'))}}
 function poff(id,v){if(!adm())return;const c=cur(id);if(stp(id,v===''?'':+v,c.sats)){save();plan()}}
 function psat(id,d,on){if(!adm()||(S.closed&&S.closed[d]))return;const c=cur(id);on?c.sats.add(d):c.sats.delete(d);if(stp(id,c.off,c.sats)){save();plan()}}
 function base(){const n=filt().filter(e=>!days(mon).some(d=>S.a[e.id+'|'+d]));if(!n.length){alert('Todos já têm escala neste mês.');return}
 n.forEach(e=>stp(e.id,'',new Set(),true));save();plan()}
-function plan(){const a=filt(),sd=satD(),A=adm(),pub=S.pub[mon],pr=problems(mon);
+function plan(){const a=filt(),sd=satX(),A=adm(),pub=S.pub[mon],pr=problems(mon);
 $('#m').innerHTML=`<div class="top"><h2>Gestão de escalas</h2>${pub?'<span class="pill" style="background:#dcfce7">Publicada</span>':'<span class="pill" style="background:#fef9c3">Rascunho</span>'}</div>
 <div class="card"><div class="tools"><input type="month" value="${mon}" onchange="mon=this.value;plan()"><select onchange="sec=this.value;plan()">${secOpts(sec)}</select><input placeholder="Buscar colaborador" value="${esc(q)}" onchange="q=this.value;plan()">
 ${A?'<button class="g" onclick="base()">Gerar escala base</button><span style="display:inline-flex;gap:6px"><select id="rn"><option value="1">Próximo mês</option><option value="2">Próximos 2 meses</option><option value="3">Próximos 3 meses</option><option value="6">Próximos 6 meses</option><option value="y">Até dezembro</option></select><button class="g" onclick="rep()">Replicar</button></span><button onclick="pb()">Publicar</button>':''}</div>
 <p><small>1) Escolha o dia de folga na semana. 2) Marque os sábados em que a pessoa trabalha. O mês é montado sozinho: domingo sempre folga, e a folga da semana vale nas semanas com sábado trabalhado. Ajustes de um dia específico ficam no Calendário.${A?'':' Somente o administrador edita aqui.'}</small></p>
-<div class="tw"><table><tr><th>Colaborador</th><th>Setor</th><th>Folga na semana</th>${sd.map(d=>`<th style="text-align:center">Sáb ${d.slice(8)}</th>`).join('')}<th></th></tr>
+<div class="tw"><table><tr><th>Colaborador</th><th>Setor</th><th>Folga na semana</th>${sd.map(d=>`<th style="text-align:center">Sáb ${d.slice(8)}${d.slice(0,7)!==mon?'/'+d.slice(5,7):''}</th>`).join('')}<th></th></tr>
 ${a.map(e=>{const c=cur(e.id),warn=c.sats.size&&!c.off;return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${A?'':'disabled'} onchange="poff('${e.id}',this.value)"><option value="">Escolher</option>${[1,2,3,4,5].map(w=>`<option value="${w}" ${c.off===w?'selected':''}>${DN[w]}</option>`).join('')}</select></td>
 ${sd.map(d=>S.closed&&S.closed[d]?'<td style="text-align:center;color:#991b1b;font-size:11px">Sem expediente</td>':`<td style="text-align:center"><input type="checkbox" style="width:20px;height:20px" ${A?'':'disabled'} ${c.sats.has(d)?'checked':''} onchange="psat('${e.id}','${d}',this.checked)"></td>`).join('')}<td style="color:var(--off)">${warn?'Escolha a folga':''}</td></tr>`}).join('')||'<tr><td colspan="9">Nenhum colaborador. Cadastre em Colaboradores.</td></tr>'}</table></div></div>
 ${pr.length?`<div class="card"><h3>Alertas (${pr.length})</h3>${pr.slice(0,6).map(x=>`<div class="al bad">${esc(x)}</div>`).join('')}${pr.length>6?'<small>e mais '+(pr.length-6)+'…</small>':''}</div>`:a.length?'<div class="al good">Nenhuma inconsistência neste mês.</div>':''}`}
@@ -179,8 +179,8 @@ if(!confirm(`Replicar a escala de ${org} (${L.length} colaborador(es)) para os p
 const per={},ct={};[...new Set(L.map(x=>x.e.setor))].forEach(sc=>{const G=L.filter(x=>x.e.setor===sc);let p=K;
 for(let c=1;c<=K;c++){if(src.every((_,i)=>i<c||G.every(x=>x.pat[i]===x.pat[i-c]))){p=c;break}}per[sc]=Math.max(1,p);ct[sc]=K});
 const ok=[],sk=[],cl=d=>S.closed&&S.closed[d];
-for(let k=1;k<=n;k++){const m=nm(org,k);mon=m;const sd=satD(),sl={};Object.keys(ct).forEach(sc=>{sl[sc]=sd.map(d=>cl(d)?-1:ct[sc]++)});
-if(S.pub[m]){sk.push(m)}else{L.forEach(x=>{const sc=x.e.setor;stp(x.e.id,x.off,new Set(sd.filter((d,i)=>sl[sc][i]>=0&&x.pat[sl[sc][i]%per[sc]])),true)});ok.push(m)}}
+for(let k=1;k<=n;k++){const m=nm(org,k);mon=m;const sd=satD(),sl={};Object.keys(ct).forEach(sc=>{sl[sc]=sd.map(d=>cl(d)?-1:ct[sc]++)});const sp=spD(),sq={};Object.keys(ct).forEach(sc=>{sq[sc]=sp&&!cl(sp)?ct[sc]:-1});
+if(S.pub[m]){sk.push(m)}else{L.forEach(x=>{const sc=x.e.setor;stp(x.e.id,x.off,new Set([...sd.filter((d,i)=>sl[sc][i]>=0&&x.pat[sl[sc][i]%per[sc]]),...(sp&&sq[sc]>=0&&x.pat[sq[sc]%per[sc]]?[sp]:[])]),true)});ok.push(m)}}
 mon=org;S.hist.push({id:'—',d:org,ant:'—',nov:'Replicada para '+ok.join(', '),u:me.u,j:'Replicação com rodízio contínuo de sábados',t:new Date().toLocaleString('pt-BR')});save();
 alert('Replicado para: '+(ok.join(', ')||'nenhum mês')+(sk.length?'\nIgnorados (já publicados): '+sk.join(', '):'')+'\n\nOs sábados seguem o rodízio do mês de origem, continuando de onde o mês anterior parou. Revise antes de publicar.');plan()}
 function clo(d,on){if(!adm())return;const j=prompt('Justificativa (ex.: recesso, feriado):');if(j===null){cal();return}
