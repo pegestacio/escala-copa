@@ -41,27 +41,32 @@ const pd=s=>new Date(s+'T12:00:00'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({
 let S,me,view='dash',mon=iso(new Date()).slice(0,7),sec='',q='',wk=0;
 function seed(){return{users:[{u:'admin',p:'admin123',r:'ADMIN',n:'Administração'},{u:'lider',p:'lider123',r:'LIDER',n:'Líder'},{u:'colab',p:'colab123',r:'COLAB',n:'Colaborador'}],
 sectors:[{id:'Secretaria',min:3},{id:'Sala de Matrícula',min:2},{id:'Sala dos Professores',min:1}],emps:[],a:{},pub:{},hist:[],reqs:[]}}
-let sb,uid;
+let sb,uid,wsid,role;
 const msg=t=>{$('#le').textContent=t};
 async function boot(){if(!window.SUPA_URL||window.SUPA_URL.includes('COLE')){msg('Configure o arquivo config.js com a URL e a chave do Supabase.');return}
 sb=supabase.createClient(SUPA_URL,SUPA_KEY);const{data}=await sb.auth.getSession();if(data.session)await enter(data.session.user)}
-async function enter(user){const{data,error}=await sb.from('workspaces').select('data').eq('owner',user.id).maybeSingle();
+async function enter(user){const em=(user.email||'').toLowerCase();uid=user.id;
+const mr=await sb.from('workspace_members').select('workspace,role').eq('email',em),ms=(mr.data||[]).filter(x=>x.workspace!==uid);
+if(ms.length){wsid=ms[0].workspace;role=ms[0].role}else{wsid=uid;role='ADMIN'}
+const{data,error}=await sb.from('workspaces').select('data').eq('owner',wsid).maybeSingle();
 if(error){msg('Erro ao carregar os dados: '+error.message);return}
-uid=user.id;let novo=false;S=data&&data.data&&data.data.sectors?data.data:null;
-if(!S){novo=true;S=seed();try{const o=localStorage.getItem(K);if(o&&confirm('Encontramos escalas salvas neste navegador. Importar para a sua conta?')){S=JSON.parse(o)}}catch(e){}}
+let novo=false;S=data&&data.data&&data.data.sectors?data.data:null;
+if(!S){if(role!=='ADMIN'){msg('A equipe ainda não tem dados. Peça ao administrador para entrar primeiro.');return}
+novo=true;S=seed();try{const o=localStorage.getItem(K);if(o&&confirm('Encontramos escalas salvas neste navegador. Importar para a sua conta?')){S=JSON.parse(o)}}catch(e){}}
 S.users=[];S.sectors=S.sectors||[];if(!S.sectors.some(x=>x.id==='Vigia/Inspetoria'))S.sectors.push({id:'Vigia/Inspetoria',min:1});
-me={u:user.email,r:'ADMIN',n:user.email};$('#login').style.display='none';$('#app').style.display='block';menu();go('dash');if(novo)save()}
-function save(){if(!sb||!uid)return;sb.from('workspaces').upsert({owner:uid,data:S,updated_at:new Date().toISOString()}).then(r=>{if(r.error)alert('Erro ao salvar na nuvem: '+r.error.message)})}
+me={u:user.email,r:role,n:user.email};$('#login').style.display='none';$('#app').style.display='block';menu();go('dash');if(novo)save()}
+function save(){if(!sb||!wsid)return;const row={data:S,updated_at:new Date().toISOString()};
+(role==='ADMIN'?sb.from('workspaces').upsert({owner:wsid,...row}):sb.from('workspaces').update(row).eq('owner',wsid)).then(r=>{if(r.error)alert('Erro ao salvar na nuvem: '+r.error.message)})}
 async function login(){if(!sb){msg('Supabase não configurado.');return}msg('');const{data,error}=await sb.auth.signInWithPassword({email:$('#u').value.trim(),password:$('#p').value});
 if(error){msg('E-mail ou senha incorretos.');return}await enter(data.user)}
 async function signup(){if(!sb){msg('Supabase não configurado.');return}const e=$('#u').value.trim(),p=$('#p').value;if(!e||p.length<6){msg('Informe e-mail e senha com pelo menos 6 caracteres.');return}
 const{data,error}=await sb.auth.signUp({email:e,password:p});if(error){msg(error.message);return}
 if(data.session)await enter(data.user);else msg('Conta criada. Confirme o e-mail que você recebeu e depois entre.')}
 async function sair(){await sb.auth.signOut();location.reload()}
-const adm=()=>me.r==='ADMIN',ld=()=>me.r==='LIDER';
-function menu(){const it=[['dash','Dashboard'],['esc','Gestão de escalas',1],['emp','Colaboradores',1],['cob','Cobertura',1],['cal','Calendário'],['cons','Consulta de escalas'],['hist','Histórico',1],['usr','Usuários',1]];
-$('#menu').innerHTML=it.filter(i=>(!i[2]||me.r!=='COLAB')&&i[0]!=='usr').map(i=>`<a data-v="${i[0]}" onclick="go('${i[0]}')">${i[1]}</a>`).join('')+`<a onclick="sair()" style="margin-top:auto">Sair (${esc(me.n)})</a>`}
-function go(v){view=v;document.querySelectorAll('nav a[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===v));({dash,esc:plan,emp,cob,cons:()=>gest(1),cal,hist,usr})[v]()}
+const adm=()=>me.r==='ADMIN',ld=()=>me.r==='LIDER',canEdit=()=>me.r!=='COLAB';
+function menu(){const it=[['dash','Dashboard'],['esc','Gestão de escalas',1],['emp','Colaboradores',1],['cob','Cobertura',1],['cal','Calendário'],['cons','Consulta de escalas'],['hist','Histórico',1],['eq','Equipe',1]];
+$('#menu').innerHTML=it.filter(i=>(!i[2]||me.r!=='COLAB')&&(i[0]!=='eq'||adm())).map(i=>`<a data-v="${i[0]}" onclick="go('${i[0]}')">${i[1]}</a>`).join('')+`<a onclick="sair()" style="margin-top:auto">Sair (${esc(me.n)})</a>`}
+function go(v){view=v;document.querySelectorAll('nav a[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===v));({dash,esc:plan,emp,cob,cons:()=>gest(1),cal,hist,eq})[v]()}
 function days(m){const[y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate();return[...Array(n)].map((_,i)=>iso(new Date(y,mo-1,i+1)))}
 // status efetivo: W trabalha, F folga, N não cadastrado; sábado trabalhado vira S
 function st(id,d){if(S.closed&&S.closed[d])return 'F';const v=S.a[id+'|'+d];if(!v)return pd(d).getDay()===0?'F':'N';return v==='W'&&pd(d).getDay()===6?'S':v}
@@ -114,7 +119,7 @@ filt().forEach(e=>cu.forEach(d=>{const src=pr.find(x=>pd(x).getDay()===pd(d).get
 S.hist.push({id:'—',d:mon,ant:'—',nov:'Cópia de semana',u:me.u,j:'Cópia da semana '+i+' para '+(i+1),t:new Date().toLocaleString('pt-BR')});save();go(view)}
 function pb(){const p=problems(mon);if(p.length&&!confirm('Há inconsistências:\n\n'+p.slice(0,12).join('\n')+(p.length>12?'\n…':'')+'\n\nPublicar mesmo assim?'))return;
 S.pub[mon]=true;S.hist.push({id:'—',d:mon,ant:'Rascunho',nov:'Publicada',u:me.u,j:p.length?p.length+' alerta(s) ignorado(s)':'Sem inconsistências',t:new Date().toLocaleString('pt-BR')});save();go(view)}
-function emp(){const a=adm();$('#m').innerHTML=`<div class="top"><h2>Colaboradores</h2></div>
+function emp(){const a=canEdit();$('#m').innerHTML=`<div class="top"><h2>Colaboradores</h2></div>
 ${a?`<div class="card"><h3 id="ft">Novo colaborador</h3><div class="tools"><input id="en" placeholder="Nome completo"><input id="em" placeholder="Matrícula"><select id="es">${S.sectors.map(s=>`<option>${esc(s.id)}</option>`).join('')}</select>
 <input id="ec" placeholder="Cargo"><label>Entrada <input id="ei" type="time" value="08:00"></label><label>Saída <input id="eo" type="time" value="17:00"></label><label>Admissão <input id="ea" type="date"></label>
 <label><input id="eon" type="checkbox" checked> Ativo</label><input id="eid" type="hidden"><button onclick="sv()">Salvar</button></div></div>`:''}
@@ -128,7 +133,7 @@ function fe(id){const e=S.emps.find(x=>x.id===id);$('#ft').textContent='Editar c
 function de(id){if(!confirm('Excluir colaborador e toda a sua escala?'))return;S.emps=S.emps.filter(e=>e.id!==id);Object.keys(S.a).forEach(k=>{if(k.startsWith(id+'|'))delete S.a[k]});save();emp()}
 function cob(){const t=iso(new Date()),d0=days(mon).includes(t)?t:days(mon)[0];$('#m').innerHTML=`<div class="top"><h2>Cobertura operacional</h2><input type="date" id="cd" value="${d0}" onchange="cob2(this.value)"></div><div id="cb"></div>`;cob2(d0)}
 function cob2(d){$('#cb').innerHTML=S.sectors.map(s=>{const n=cnt(s.id,d),ok=n>=s.min;return`<div class="card"><div class="tools"><h3 style="margin:0">${esc(s.id)}</h3>
-<label>Mínimo <input type="number" min="0" value="${s.min}" style="width:70px" ${adm()?'':'disabled'} onchange="S.sectors.find(x=>x.id==='${s.id}').min=+this.value;save();cob2('${d}')"></label></div>
+<label>Mínimo <input type="number" min="0" value="${s.min}" style="width:70px" ${canEdit()?'':'disabled'} onchange="S.sectors.find(x=>x.id==='${s.id}').min=+this.value;save();cob2('${d}')"></label></div>
 <div class="al ${ok?'good':'bad'}">Escalados: <b>${n}</b> · Mínimo: <b>${s.min}</b> · ${ok?'Cobertura adequada':'Cobertura insuficiente'}</div></div>`}).join('')}
 function hist(){const rq=S.reqs.map((r,i)=>({...r,i})),nm=id=>(S.emps.find(e=>e.id===id)||{}).nome||'—';
 $('#m').innerHTML=`<div class="top"><h2>Histórico</h2></div>${rq.length?`<div class="card"><h3>Solicitações pendentes</h3>${rq.map(r=>`<div class="al bad">${esc(nm(r.id))} · ${r.d.split('-').reverse().join('/')} → ${r.nov==='W'?'Trabalho':'Folga'} · ${esc(r.u)}: ${esc(r.j)}
@@ -145,7 +150,7 @@ let cdd='';
 function cal(){const D=days(mon),a=filt(),fi=pd(D[0]).getDay(),canE=me.r!=='COLAB';
 const cells=[...Array(fi)].map(()=>'<div></div>').concat(D.map(d=>{const sat=pd(d).getDay()===6,w=a.filter(e=>S.a[e.id+'|'+d]==='W'),f=a.filter(e=>st(e.id,d)==='F').length;
 return`<div class="cd ${sat?'sb':''} ${d===cdd?'sel':''}" onclick="cdd='${d}';cal()"><b>${d.slice(8)}</b>${S.closed&&S.closed[d]?'<small style="color:#991b1b">Sem expediente</small>':''}<small>T ${w.length} · F ${f}</small>${sat&&w.length?`<small>${w.map(e=>esc(e.nome.split(' ')[0])).join(', ')}</small>`:''}</div>`}));
-let pn='';if(cdd){pn=`<div class="card"><h3>${cdd.split('-').reverse().join('/')} (${DN[pd(cdd).getDay()]})</h3>${adm()?`<label><input type="checkbox" ${S.closed&&S.closed[cdd]?'checked':''} onchange="clo('${cdd}',this.checked)"> Dia sem expediente (ninguém trabalha)</label>`:''}${canE?`<div class="tools"><input id="cj" placeholder="Justificativa (obrigatória)" style="min-width:260px">${adm()?'':'<small>Será enviada como solicitação ao administrador.</small>'}</div>`:''}
+let pn='';if(cdd){pn=`<div class="card"><h3>${cdd.split('-').reverse().join('/')} (${DN[pd(cdd).getDay()]})</h3>${canEdit()?`<label><input type="checkbox" ${S.closed&&S.closed[cdd]?'checked':''} onchange="clo('${cdd}',this.checked)"> Dia sem expediente (ninguém trabalha)</label>`:''}${canE?`<div class="tools"><input id="cj" placeholder="Justificativa (obrigatória)" style="min-width:260px"></div>`:''}
 <div class="tw"><table>${a.map(e=>{const v=S.a[e.id+'|'+cdd]||'';return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${canE?'':'disabled'} onchange="setd('${e.id}','${cdd}',this.value)"><option value="" ${v===''?'selected':''}>—</option><option value="W" ${v==='W'?'selected':''}>Trabalha</option><option value="F" ${v==='F'?'selected':''}>Folga</option></select></td></tr>`}).join('')||'<tr><td>Nenhum colaborador.</td></tr>'}</table></div></div>`}
 $('#m').innerHTML=`<div class="top"><h2>Calendário</h2><div class="tools"><button class="g" onclick="pdf()">PDF do mês</button><button class="g" onclick="pdfAll()">PDF de todos os meses</button><button onclick="xl()">Exportar Excel</button></div></div>
 <div class="card"><div class="tools"><input type="month" value="${mon}" onchange="mon=this.value;cdd='';cal()"><select onchange="sec=this.value;cal()">${secOpts(sec)}</select></div>
@@ -153,7 +158,7 @@ $('#m').innerHTML=`<div class="top"><h2>Calendário</h2><div class="tools"><butt
 <div class="cal">${DN.map(n=>`<div class="ch">${n}</div>`).join('')}${cells.join('')}</div></div>${pn}`}
 function setd(id,d,v){const j=($('#cj')||{}).value?.trim();if(!j){alert('Informe a justificativa antes de alterar.');cal();return}
 const cur=S.a[id+'|'+d]||'',t=new Date().toLocaleString('pt-BR');
-if(adm()){if(v)S.a[id+'|'+d]=v;else delete S.a[id+'|'+d];S.hist.push({id,d,ant:cur||'—',nov:v||'—',u:me.u,j,t})}
+if(canEdit()){if(v)S.a[id+'|'+d]=v;else delete S.a[id+'|'+d];S.hist.push({id,d,ant:cur||'—',nov:v||'—',u:me.u,j,t})}
 else{if(!v){alert('Líderes só podem solicitar Trabalho ou Folga.');cal();return}S.reqs.push({id,d,nov:v,u:me.u,j,t});alert('Solicitação enviada ao administrador.')}
 save();cal()}
 function mx(){const D=days(mon);return[['Colaborador','Setor',...D.map(d=>d.slice(8)+' '+DN[pd(d).getDay()]),'Sáb. trabalhados'],...filt().map(e=>[e.nome,e.setor,...D.map(d=>({W:'T',F:'F',S:'S',N:'-'}[st(e.id,d)])),D.filter(d=>st(e.id,d)==='S').length])]}
@@ -168,24 +173,24 @@ const addD=(d,n)=>{const t=pd(d);t.setDate(t.getDate()+n);return iso(t)},satD=()
 function stp(id,off,sats,silent){if(S.pub[mon]&&!silent){const j=prompt('Esta escala já está publicada. Justificativa da alteração:');if(j===null||!j.trim()){plan();return false}
 S.hist.push({id,d:mon,ant:'Escala publicada',nov:'Folga '+(off?DN[off]:'—')+' · '+sats.size+' sáb.',u:me.u,j:j.trim(),t:new Date().toLocaleString('pt-BR')})}
 (S.off=S.off||{})[mon+'|'+id]=off;days(mon).forEach(d=>{const w=pd(d).getDay();
-S.a[id+'|'+d]=(S.closed&&S.closed[d])||w===0?'F':w===6?(sats.has(d)?'W':'F'):(sats.has(addD(d,6-w))&&off===w?'F':'W')});const sp=spD();if(sp&&!S.pub[sp.slice(0,7)])S.a[id+'|'+sp]=(S.closed&&S.closed[sp])?'F':(sats.has(sp)?'W':'F');return true}
+S.a[id+'|'+d]=(S.closed&&S.closed[d])||w===0?'F':w===6?(sats.has(d)?'W':'F'):wkF(id,d,w,off,sats)});const sp=spD();if(sp&&!S.pub[sp.slice(0,7)])S.a[id+'|'+sp]=(S.closed&&S.closed[sp])?'F':(sats.has(sp)?'W':'F');return true}
 function cur(id){return{off:((S.off||{})[mon+'|'+id])||'',sats:new Set(satX().filter(d=>S.a[id+'|'+d]==='W'))}}
-function poff(id,v){if(!adm())return;const c=cur(id);if(stp(id,v===''?'':+v,c.sats)){save();plan()}}
-function psat(id,d,on){if(!adm()||(S.closed&&S.closed[d]))return;const c=cur(id);on?c.sats.add(d):c.sats.delete(d);if(stp(id,c.off,c.sats)){save();plan()}}
+function poff(id,v){if(!canEdit())return;const c=cur(id);if(stp(id,v===''?'':+v,c.sats)){save();plan()}}
+function psat(id,d,on){if(!canEdit()||(S.closed&&S.closed[d]))return;const c=cur(id);on?c.sats.add(d):c.sats.delete(d);if(stp(id,c.off,c.sats)){save();plan()}}
 function base(){const n=filt().filter(e=>!days(mon).some(d=>S.a[e.id+'|'+d]));if(!n.length){alert('Todos já têm escala neste mês.');return}
 n.forEach(e=>stp(e.id,'',new Set(),true));save();plan()}
-function plan(){const a=filt(),sd=satX(),A=adm(),pub=S.pub[mon],pr=problems(mon);
+function plan(){const a=filt(),sd=satX(),A=canEdit(),pub=S.pub[mon],pr=problems(mon);
 $('#m').innerHTML=`<div class="top"><h2>Gestão de escalas</h2>${pub?'<span class="pill" style="background:#dcfce7">Publicada</span>':'<span class="pill" style="background:#fef9c3">Rascunho</span>'}</div>
 <div class="card"><div class="tools"><input type="month" value="${mon}" onchange="mon=this.value;plan()"><select onchange="sec=this.value;plan()">${secOpts(sec)}</select><input placeholder="Buscar colaborador" value="${esc(q)}" onchange="q=this.value;plan()">
-${A?'<button class="g" onclick="base()">Gerar escala base</button><span style="display:inline-flex;gap:6px"><select id="rn"><option value="1">Próximo mês</option><option value="2">Próximos 2 meses</option><option value="3">Próximos 3 meses</option><option value="6">Próximos 6 meses</option><option value="y">Até dezembro</option></select><button class="g" onclick="rep()">Replicar</button></span><button onclick="pb()">Publicar</button>':''}</div>
-<p><small>1) Escolha o dia de folga na semana. 2) Marque os sábados em que a pessoa trabalha. O mês é montado sozinho: domingo sempre folga, e a folga da semana vale nas semanas com sábado trabalhado. Ajustes de um dia específico ficam no Calendário.${A?'':' Somente o administrador edita aqui.'}</small></p>
-<div class="tw"><table><tr><th>Colaborador</th><th>Setor</th><th>Folga na semana</th>${sd.map(d=>`<th style="text-align:center">Sáb ${d.slice(8)}${d.slice(0,7)!==mon?'/'+d.slice(5,7):''}</th>`).join('')}<th></th></tr>
-${a.map(e=>{const c=cur(e.id),warn=c.sats.size&&!c.off;return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${A?'':'disabled'} onchange="poff('${e.id}',this.value)"><option value="">Escolher</option>${[1,2,3,4,5].map(w=>`<option value="${w}" ${c.off===w?'selected':''}>${DN[w]}</option>`).join('')}</select></td>
+${A?'<button class="g" onclick="base()">Gerar escala base</button><span style="display:inline-flex;gap:6px"><select id="rn"><option value="1">Próximo mês</option><option value="2">Próximos 2 meses</option><option value="3">Próximos 3 meses</option><option value="6">Próximos 6 meses</option><option value="y">Até dezembro</option></select><button class="g" onclick="rep()">Replicar</button></span>'+(adm()?'<button onclick="pb()">Publicar</button>':'')+'':''}</div>
+<p><small>1) Escolha o dia de folga na semana, ou uma data específica no calendário de cada pessoa. 2) Marque os sábados em que a pessoa trabalha. O mês é montado sozinho: domingo sempre folga, e a folga da semana vale nas semanas com sábado trabalhado. Ajustes de um dia específico ficam no Calendário.${A?'':' Somente o administrador edita aqui.'}</small></p>
+<div class="tw"><table><tr><th>Colaborador</th><th>Setor</th><th>Folga na semana</th><th>Folga por data</th>${sd.map(d=>`<th style="text-align:center">Sáb ${d.slice(8)}${d.slice(0,7)!==mon?'/'+d.slice(5,7):''}</th>`).join('')}<th></th></tr>
+${a.map(e=>{const c=cur(e.id),warn=c.sats.size&&!c.off;return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${A?'':'disabled'} onchange="poff('${e.id}',this.value)"><option value="">Escolher</option>${[1,2,3,4,5].map(w=>`<option value="${w}" ${c.off===w?'selected':''}>${DN[w]}</option>`).join('')}</select></td><td style="min-width:170px"><input type="date" ${A?'':'disabled'} min="${mon}-01" max="${mon}-${String(days(mon).length).padStart(2,'0')}" onchange="padd('${e.id}',this.value)"> ${xd(e.id).map(d=>`<span class="pill">${d.slice(8)}/${d.slice(5,7)} <a style="cursor:pointer" onclick="prm('${e.id}','${d}')">✕</a></span>`).join(' ')}</td>
 ${sd.map(d=>S.closed&&S.closed[d]?'<td style="text-align:center;color:#991b1b;font-size:11px">Sem expediente</td>':`<td style="text-align:center"><input type="checkbox" style="width:20px;height:20px" ${A?'':'disabled'} ${c.sats.has(d)?'checked':''} onchange="psat('${e.id}','${d}',this.checked)"></td>`).join('')}<td style="color:var(--off)">${warn?'Escolha a folga':''}</td></tr>`}).join('')||'<tr><td colspan="9">Nenhum colaborador. Cadastre em Colaboradores.</td></tr>'}</table></div></div>
 ${pr.length?`<div class="card"><h3>Alertas (${pr.length})</h3>${pr.slice(0,6).map(x=>`<div class="al bad">${esc(x)}</div>`).join('')}${pr.length>6?'<small>e mais '+(pr.length-6)+'…</small>':''}</div>`:a.length?'<div class="al good">Nenhuma inconsistência neste mês.</div>':''}`}
 const nm=(m,k)=>{const[y,o]=m.split('-').map(Number);return iso(new Date(y,o-1+k,1)).slice(0,7)};
 function rep(){const org=mon,v=$('#rn').value,n=v==='y'?12-+org.slice(5):+v;if(n<1){alert('Este já é o último mês do ano.');return}
-const src=satD().filter(d=>!(S.closed&&S.closed[d])),K=src.length,L=filt().filter(e=>days(org).some(d=>S.a[e.id+'|'+d])).map(e=>({e,off:cur(e.id).off,pat:src.map(d=>S.a[e.id+'|'+d]==='W')}));
+const src=satD().filter(d=>!(S.closed&&S.closed[d])),K=src.length,L=filt().filter(e=>days(org).some(d=>S.a[e.id+'|'+d])).map(e=>({e,off:cur(e.id).off||ioff(e.id,org),pat:src.map(d=>S.a[e.id+'|'+d]==='W')}));
 if(!L.length){alert('Monte a escala deste mês antes de replicar.');return}
 if(!confirm(`Replicar a escala de ${org} (${L.length} colaborador(es)) para os próximos ${n} mês(es)?\nOs sábados seguem um rodízio contínuo: quem trabalhou o último sábado de um mês não repete no primeiro do mês seguinte.\nA escala desses colaboradores nos meses de destino será substituída. Meses já publicados são ignorados.`))return;
 // rodízio por setor: acha o menor ciclo de sábados que se repete no mês de origem
@@ -196,8 +201,29 @@ for(let k=1;k<=n;k++){const m=nm(org,k);mon=m;const sd=satD(),sl={};Object.keys(
 if(S.pub[m]){sk.push(m)}else{L.forEach(x=>{const sc=x.e.setor;stp(x.e.id,x.off,new Set([...sd.filter((d,i)=>sl[sc][i]>=0&&x.pat[sl[sc][i]%per[sc]]),...(sp&&sq[sc]>=0&&x.pat[sq[sc]%per[sc]]?[sp]:[])]),true)});ok.push(m)}}
 mon=org;S.hist.push({id:'—',d:org,ant:'—',nov:'Replicada para '+ok.join(', '),u:me.u,j:'Replicação com rodízio contínuo de sábados',t:new Date().toLocaleString('pt-BR')});save();
 alert('Replicado para: '+(ok.join(', ')||'nenhum mês')+(sk.length?'\nIgnorados (já publicados): '+sk.join(', '):'')+'\n\nOs sábados seguem o rodízio do mês de origem, continuando de onde o mês anterior parou. Revise antes de publicar.');plan()}
-function clo(d,on){if(!adm())return;const j=prompt('Justificativa (ex.: recesso, feriado):');if(j===null){cal();return}
+function clo(d,on){if(!canEdit())return;const j=prompt('Justificativa (ex.: recesso, feriado):');if(j===null){cal();return}
 S.closed=S.closed||{};if(on){S.closed[d]=1;S.emps.forEach(e=>{S.a[e.id+'|'+d]='F'})}else{delete S.closed[d];S.emps.forEach(e=>{delete S.a[e.id+'|'+d]})}
 S.hist.push({id:'—',d,ant:on?'Dia normal':'Sem expediente',nov:on?'Sem expediente':'Dia normal',u:me.u,j:j.trim()||'—',t:new Date().toLocaleString('pt-BR')});save();cal()}
+async function eq(){$('#m').innerHTML='<div class="top"><h2>Equipe</h2></div><div class="card">Carregando…</div>';
+const{data,error}=await sb.from('workspace_members').select('id,email,role').eq('workspace',wsid).order('created_at');
+if(error){$('#m').innerHTML='<div class="al bad">Erro: '+esc(error.message)+'. Rode o arquivo supabase-equipe.sql no Supabase.</div>';return}
+$('#m').innerHTML=`<div class="top"><h2>Equipe</h2></div><div class="card"><h3>Convidar pessoa</h3><div class="tools"><input id="ie" type="email" placeholder="E-mail da pessoa"><select id="ir"><option value="LIDER">Líder (monta a escala)</option><option value="COLAB">Colaborador (só consulta)</option></select><button onclick="inv()">Convidar</button></div>
+<p><small>A pessoa deve clicar em Criar conta com esse mesmo e-mail (ou entrar, se já tiver conta) e passa a ver a sua equipe.</small></p></div>
+<div class="card tw"><table><tr><th>E-mail</th><th>Perfil</th><th></th></tr>${data.map(x=>`<tr><td>${esc(x.email)}</td><td>${x.role==='LIDER'?'Líder':'Colaborador'}</td><td><button class="d" onclick="rmv('${x.id}')">Remover</button></td></tr>`).join('')||'<tr><td colspan="3">Ninguém convidado ainda.</td></tr>'}</table></div>`}
+async function inv(){const e=$('#ie').value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(e)){alert('Informe um e-mail válido.');return}
+if(e===(me.u||'').toLowerCase()){alert('Este é o seu próprio e-mail.');return}
+const{error}=await sb.from('workspace_members').insert({workspace:wsid,email:e,role:$('#ir').value});
+if(error){alert(error.code==='23505'?'Esse e-mail já foi convidado.':'Erro: '+error.message);return}eq()}
+async function rmv(id){if(!confirm('Remover o acesso desta pessoa?'))return;const{error}=await sb.from('workspace_members').delete().eq('id',id);if(error)alert('Erro: '+error.message);eq()}
+const xd=id=>(((S.xf||{})[id])||[]).filter(d=>d.slice(0,7)===mon).sort();
+const ioff=(id,m)=>{const c={};((S.xf||{})[id]||[]).filter(d=>d.slice(0,7)===m).forEach(d=>{const w=pd(d).getDay();c[w]=(c[w]||0)+1});const k=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];return k?+k:''};
+function wkF(id,d,w,off,sats){const X=new Set(((S.xf||{})[id])||[]);if(X.has(d))return'F';const hm=[1,2,3,4,5].some(k=>X.has(addD(d,k-w)));return sats.has(addD(d,6-w))&&off===w&&!hm?'F':'W'}
+function padd(id,v){if(!canEdit()||!v)return;const w=pd(v).getDay();
+if(v.slice(0,7)!==mon){alert('Escolha uma data dentro de '+mon+'.');plan();return}
+if(w===0||w===6){alert('Escolha um dia útil (segunda a sexta). Os sábados são marcados nas caixinhas.');plan();return}
+if(S.closed&&S.closed[v]){alert('Esse dia está marcado como sem expediente.');plan();return}
+S.xf=S.xf||{};const L=S.xf[id]=S.xf[id]||[];if(!L.includes(v))L.push(v);
+const c=cur(id);if(stp(id,c.off,c.sats)){save();plan()}else{S.xf[id]=L.filter(x=>x!==v)}}
+function prm(id,v){if(!canEdit())return;const L=(S.xf||{})[id]||[];S.xf[id]=L.filter(x=>x!==v);const c=cur(id);if(stp(id,c.off,c.sats)){save();plan()}else{S.xf[id]=L}}
 function ap(i,y){const r=S.reqs[i];if(y){const cur=S.a[r.id+'|'+r.d]||'—';S.a[r.id+'|'+r.d]=r.nov;S.hist.push({id:r.id,d:r.d,ant:cur,nov:r.nov,u:r.u+' (aprovado por '+me.u+')',j:r.j,t:new Date().toLocaleString('pt-BR')})}S.reqs.splice(i,1);save();hist()}
 boot()</script></body></html>
