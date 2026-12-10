@@ -223,7 +223,7 @@ if(v.slice(0,7)!==mon){alert('Escolha uma data dentro de '+mon+'.');plan();retur
 if(w===0||w===6){alert('Escolha um dia útil (segunda a sexta). Os sábados são marcados nas caixinhas.');plan();return}
 if(S.closed&&S.closed[v]){alert('Esse dia está marcado como sem expediente.');plan();return}
 S.xf=S.xf||{};const L=S.xf[id]=S.xf[id]||[];if(!L.includes(v))L.push(v);
-const c=cur(id);if(stp(id,c.off,c.sats)){save();plan()}else{S.xf[id]=L.filter(x=>x!==v)}}
+const c=cur(id);let off=c.off;if(off!==w&&(off===''||confirm('Mudar também a folga fixa da semana de '+DN[off]+' para '+DN[w]+'?\nOK = vale para todas as semanas. Cancelar = só esta data.')))off=w;if(stp(id,off,c.sats)){save();plan()}else{S.xf[id]=L.filter(x=>x!==v)}}
 function prm(id,v){if(!canEdit())return;const L=(S.xf||{})[id]||[];S.xf[id]=L.filter(x=>x!==v);const c=cur(id);if(stp(id,c.off,c.sats)){save();plan()}else{S.xf[id]=L}}
 function ap(i,y){const r=S.reqs[i];if(y){const cur=S.a[r.id+'|'+r.d]||'—';S.a[r.id+'|'+r.d]=r.nov;S.hist.push({id:r.id,d:r.d,ant:cur,nov:r.nov,u:r.u+' (aprovado por '+me.u+')',j:r.j,t:new Date().toLocaleString('pt-BR')})}S.reqs.splice(i,1);save();hist()}
 boot()</script></body></html>
