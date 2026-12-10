@@ -218,7 +218,7 @@ async function rmv(id){if(!confirm('Remover o acesso desta pessoa?'))return;cons
 const xd=id=>(((S.xf||{})[id])||[]).filter(d=>d.slice(0,7)===mon).sort();
 const ioff=(id,m)=>{const c={};((S.xf||{})[id]||[]).filter(d=>d.slice(0,7)===m).forEach(d=>{const w=pd(d).getDay();c[w]=(c[w]||0)+1});const k=Object.keys(c).sort((a,b)=>c[b]-c[a])[0];return k?+k:''};
 function wkF(id,d,w,off,sats){const X=new Set(((S.xf||{})[id])||[]);if(X.has(d))return'F';const hm=[1,2,3,4,5].some(k=>X.has(addD(d,k-w)));return sats.has(addD(d,6-w))&&off===w&&!hm?'F':'W'}
-function padd(id,v){if(!canEdit()||!v)return;const w=pd(v).getDay();
+function padd(id,v){if(!canEdit()||!v||v.length!==10||+v.slice(0,4)<2000)return;const w=pd(v).getDay();
 if(v.slice(0,7)!==mon){alert('Escolha uma data dentro de '+mon+'.');plan();return}
 if(w===0||w===6){alert('Escolha um dia útil (segunda a sexta). Os sábados são marcados nas caixinhas.');plan();return}
 if(S.closed&&S.closed[v]){alert('Esse dia está marcado como sem expediente.');plan();return}
