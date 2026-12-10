@@ -27,7 +27,7 @@ td.c.edit{cursor:pointer}.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:
 .cd{background:#f8fafc;border:2px solid #e2e8f0;border-radius:8px;min-height:74px;padding:5px;cursor:pointer;font-size:12px;overflow:hidden}.cd small{display:block;color:var(--mut)}
 .cd.sb{background:#dbeafe}.cd.sel{border-color:var(--teal)}#pr{display:none}
 @media(max-width:760px){.cd{min-height:56px;font-size:11px;padding:3px}.cd small:nth-of-type(n+2){display:none}}
-@media print{nav,main{display:none!important}#pr{display:block}@page{size:landscape;margin:10mm}#pr table{font-size:9px}#pr td.c{min-width:0;padding:3px}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{nav,main{display:none!important}#pr{display:block}@page{size:landscape;margin:10mm}#pr table{font-size:9px}#pr section+section{break-before:page}#pr td.c{min-width:0;padding:3px}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script></head><body>
 <div id="login"><h2 style="margin-top:0;color:var(--navy)">Escala Copa<br><small style="color:var(--teal)">Estácio Copacabana</small></h2>
 <label>Usuário<input id="u" autocomplete="username"></label><label>Senha<input id="p" type="password" autocomplete="current-password"></label>
@@ -134,7 +134,7 @@ const cells=[...Array(fi)].map(()=>'<div></div>').concat(D.map(d=>{const sat=pd(
 return`<div class="cd ${sat?'sb':''} ${d===cdd?'sel':''}" onclick="cdd='${d}';cal()"><b>${d.slice(8)}</b><small>T ${w.length} · F ${f}</small>${sat&&w.length?`<small>${w.map(e=>esc(e.nome.split(' ')[0])).join(', ')}</small>`:''}</div>`}));
 let pn='';if(cdd){pn=`<div class="card"><h3>${cdd.split('-').reverse().join('/')} (${DN[pd(cdd).getDay()]})</h3>${canE?`<div class="tools"><input id="cj" placeholder="Justificativa (obrigatória)" style="min-width:260px">${adm()?'':'<small>Será enviada como solicitação ao administrador.</small>'}</div>`:''}
 <div class="tw"><table>${a.map(e=>{const v=S.a[e.id+'|'+cdd]||'';return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${canE?'':'disabled'} onchange="setd('${e.id}','${cdd}',this.value)"><option value="" ${v===''?'selected':''}>—</option><option value="W" ${v==='W'?'selected':''}>Trabalha</option><option value="F" ${v==='F'?'selected':''}>Folga</option></select></td></tr>`}).join('')||'<tr><td>Nenhum colaborador.</td></tr>'}</table></div></div>`}
-$('#m').innerHTML=`<div class="top"><h2>Calendário</h2><div class="tools"><button class="g" onclick="pdf()">Exportar PDF</button><button onclick="xl()">Exportar Excel</button></div></div>
+$('#m').innerHTML=`<div class="top"><h2>Calendário</h2><div class="tools"><button class="g" onclick="pdf()">PDF do mês</button><button class="g" onclick="pdfAll()">PDF de todos os meses</button><button onclick="xl()">Exportar Excel</button></div></div>
 <div class="card"><div class="tools"><input type="month" value="${mon}" onchange="mon=this.value;cdd='';cal()"><select onchange="sec=this.value;cal()">${secOpts(sec)}</select></div>
 <p><small>Sábados em azul mostram quem trabalha. Clique em um dia para marcar trabalho ou folga de cada colaborador. T = trabalham, F = de folga.</small></p>
 <div class="cal">${DN.map(n=>`<div class="ch">${n}</div>`).join('')}${cells.join('')}</div></div>${pn}`}
@@ -146,8 +146,11 @@ save();cal()}
 function mx(){const D=days(mon);return[['Colaborador','Setor',...D.map(d=>d.slice(8)+' '+DN[pd(d).getDay()]),'Sáb. trabalhados'],...filt().map(e=>[e.nome,e.setor,...D.map(d=>({W:'T',F:'F',S:'S',N:'-'}[st(e.id,d)])),D.filter(d=>st(e.id,d)==='S').length])]}
 function xl(){if(typeof XLSX==='undefined'){alert('A biblioteca do Excel não carregou. Verifique a conexão e recarregue a página.');return}
 const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(mx()),'Escala '+mon);XLSX.writeFile(wb,'escala-copa-'+mon+'.xlsx')}
-function pdf(){const m=mx(),D=days(mon);$('#pr').innerHTML=`<h2>Escala Copa – Estácio Copacabana · ${mon.split('-').reverse().join('/')}${sec?' · '+esc(sec):''}</h2><p>T = trabalho · F = folga · S = sábado trabalhado · - = não cadastrado</p>
-<table><tr>${m[0].map((h,i)=>`<th>${esc(String(h).replace(' ','<br>'))}</th>`.replace('&lt;br&gt;','<br>')).join('')}</tr>${m.slice(1).map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td>${r.slice(2,-1).map(v=>`<td class="c ${{T:'W',F:'F',S:'S','-':'N'}[v]}">${v}</td>`).join('')}<td>${r[r.length-1]}</td></tr>`).join('')}</table>`;window.print()}
+function phtml(){const m=mx();return`<section><h2>Escala Copa – Estácio Copacabana · ${mon.split('-').reverse().join('/')}${sec?' · '+esc(sec):''}</h2><p>T = trabalho · F = folga · S = sábado trabalhado · - = não cadastrado</p>
+<table><tr>${m[0].map(h=>`<th>${esc(h).replace(' ','<br>')}</th>`).join('')}</tr>${m.slice(1).map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td>${r.slice(2,-1).map(v=>`<td class="c ${{T:'W',F:'F',S:'S','-':'N'}[v]}">${v}</td>`).join('')}<td>${r[r.length-1]}</td></tr>`).join('')}</table></section>`}
+function pdf(){$('#pr').innerHTML=phtml();window.print()}
+function pdfAll(){const ms=[...new Set(Object.keys(S.a).map(k=>k.split('|')[1].slice(0,7)))].sort();if(!ms.length){alert('Não há escalas cadastradas.');return}
+const org=mon;let h='';ms.forEach(m=>{mon=m;h+=phtml()});mon=org;$('#pr').innerHTML=h;window.print()}
 const addD=(d,n)=>{const t=pd(d);t.setDate(t.getDate()+n);return iso(t)},satD=()=>days(mon).filter(d=>pd(d).getDay()===6);
 function stp(id,off,sats,silent){if(S.pub[mon]&&!silent){const j=prompt('Esta escala já está publicada. Justificativa da alteração:');if(j===null||!j.trim()){plan();return false}
 S.hist.push({id,d:mon,ant:'Escala publicada',nov:'Folga '+(off?DN[off]:'—')+' · '+sats.size+' sáb.',u:me.u,j:j.trim(),t:new Date().toLocaleString('pt-BR')})}
