@@ -158,7 +158,7 @@ S.hist.push({id,d:mon,ant:'Escala publicada',nov:'Folga '+(off?DN[off]:'—')+' 
 S.a[id+'|'+d]=(S.closed&&S.closed[d])||w===0?'F':w===6?(sats.has(d)?'W':'F'):(sats.has(addD(d,6-w))&&off===w?'F':'W')});return true}
 function cur(id){return{off:((S.off||{})[mon+'|'+id])||'',sats:new Set(satD().filter(d=>S.a[id+'|'+d]==='W'))}}
 function poff(id,v){if(!adm())return;const c=cur(id);if(stp(id,v===''?'':+v,c.sats)){save();plan()}}
-function psat(id,d,on){if(!adm())return;const c=cur(id);on?c.sats.add(d):c.sats.delete(d);if(stp(id,c.off,c.sats)){save();plan()}}
+function psat(id,d,on){if(!adm()||(S.closed&&S.closed[d]))return;const c=cur(id);on?c.sats.add(d):c.sats.delete(d);if(stp(id,c.off,c.sats)){save();plan()}}
 function base(){const n=filt().filter(e=>!days(mon).some(d=>S.a[e.id+'|'+d]));if(!n.length){alert('Todos já têm escala neste mês.');return}
 n.forEach(e=>stp(e.id,'',new Set(),true));save();plan()}
 function plan(){const a=filt(),sd=satD(),A=adm(),pub=S.pub[mon],pr=problems(mon);
@@ -168,11 +168,11 @@ ${A?'<button class="g" onclick="base()">Gerar escala base</button><span style="d
 <p><small>1) Escolha o dia de folga na semana. 2) Marque os sábados em que a pessoa trabalha. O mês é montado sozinho: domingo sempre folga, e a folga da semana vale nas semanas com sábado trabalhado. Ajustes de um dia específico ficam no Calendário.${A?'':' Somente o administrador edita aqui.'}</small></p>
 <div class="tw"><table><tr><th>Colaborador</th><th>Setor</th><th>Folga na semana</th>${sd.map(d=>`<th style="text-align:center">Sáb ${d.slice(8)}</th>`).join('')}<th></th></tr>
 ${a.map(e=>{const c=cur(e.id),warn=c.sats.size&&!c.off;return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${A?'':'disabled'} onchange="poff('${e.id}',this.value)"><option value="">Escolher</option>${[1,2,3,4,5].map(w=>`<option value="${w}" ${c.off===w?'selected':''}>${DN[w]}</option>`).join('')}</select></td>
-${sd.map(d=>`<td style="text-align:center"><input type="checkbox" style="width:20px;height:20px" ${A?'':'disabled'} ${c.sats.has(d)?'checked':''} onchange="psat('${e.id}','${d}',this.checked)"></td>`).join('')}<td style="color:var(--off)">${warn?'Escolha a folga':''}</td></tr>`}).join('')||'<tr><td colspan="9">Nenhum colaborador. Cadastre em Colaboradores.</td></tr>'}</table></div></div>
+${sd.map(d=>S.closed&&S.closed[d]?'<td style="text-align:center;color:#991b1b;font-size:11px">Sem expediente</td>':`<td style="text-align:center"><input type="checkbox" style="width:20px;height:20px" ${A?'':'disabled'} ${c.sats.has(d)?'checked':''} onchange="psat('${e.id}','${d}',this.checked)"></td>`).join('')}<td style="color:var(--off)">${warn?'Escolha a folga':''}</td></tr>`}).join('')||'<tr><td colspan="9">Nenhum colaborador. Cadastre em Colaboradores.</td></tr>'}</table></div></div>
 ${pr.length?`<div class="card"><h3>Alertas (${pr.length})</h3>${pr.slice(0,6).map(x=>`<div class="al bad">${esc(x)}</div>`).join('')}${pr.length>6?'<small>e mais '+(pr.length-6)+'…</small>':''}</div>`:a.length?'<div class="al good">Nenhuma inconsistência neste mês.</div>':''}`}
 const nm=(m,k)=>{const[y,o]=m.split('-').map(Number);return iso(new Date(y,o-1+k,1)).slice(0,7)};
 function rep(){const org=mon,v=$('#rn').value,n=v==='y'?12-+org.slice(5):+v;if(n<1){alert('Este já é o último mês do ano.');return}
-const src=satD(),K=src.length,L=filt().filter(e=>days(org).some(d=>S.a[e.id+'|'+d])).map(e=>({e,off:cur(e.id).off,pat:src.map(d=>S.a[e.id+'|'+d]==='W')}));
+const src=satD().filter(d=>!(S.closed&&S.closed[d])),K=src.length,L=filt().filter(e=>days(org).some(d=>S.a[e.id+'|'+d])).map(e=>({e,off:cur(e.id).off,pat:src.map(d=>S.a[e.id+'|'+d]==='W')}));
 if(!L.length){alert('Monte a escala deste mês antes de replicar.');return}
 if(!confirm(`Replicar a escala de ${org} (${L.length} colaborador(es)) para os próximos ${n} mês(es)?\nOs sábados seguem um rodízio contínuo: quem trabalhou o último sábado de um mês não repete no primeiro do mês seguinte.\nA escala desses colaboradores nos meses de destino será substituída. Meses já publicados são ignorados.`))return;
 // rodízio por setor: acha o menor ciclo de sábados que se repete no mês de origem
