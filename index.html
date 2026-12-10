@@ -69,7 +69,7 @@ $('#menu').innerHTML=it.filter(i=>(!i[2]||me.r!=='COLAB')&&(i[0]!=='eq'||adm()))
 function go(v){view=v;document.querySelectorAll('nav a[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===v));({dash,esc:plan,emp,cob,cons:()=>gest(1),cal,hist,eq})[v]()}
 function days(m){const[y,mo]=m.split('-').map(Number),n=new Date(y,mo,0).getDate();return[...Array(n)].map((_,i)=>iso(new Date(y,mo-1,i+1)))}
 // status efetivo: W trabalha, F folga, N não cadastrado; sábado trabalhado vira S
-function st(id,d){if(S.closed&&S.closed[d])return 'F';const v=S.a[id+'|'+d];if(!v)return pd(d).getDay()===0?'F':'N';return v==='W'&&pd(d).getDay()===6?'S':v}
+function st(id,d){if(S.closed&&S.closed[d])return 'F';const v=S.a[id+'|'+d];if(!v)return pd(d).getDay()===0||(((S.xf||{})[id])||[]).includes(d)?'F':'N';return v==='W'&&pd(d).getDay()===6?'S':v}
 const act=()=>S.emps.filter(e=>e.on);
 function weeks(m){const w=[];days(m).forEach(d=>{const dt=pd(d);if(!w.length||dt.getDay()===1)w.push([]);w[w.length-1].push(d)});return w}
 function problems(m){const p=[];act().forEach(e=>{const reg=days(m).some(d=>S.a[e.id+'|'+d]);if(!reg){p.push(e.nome+': sem escala cadastrada');return}
@@ -148,17 +148,17 @@ function pw(i){const p=prompt('Nova senha (mín. 6 caracteres):');if(p===null)re
 function du(i){const x=S.users[i];if(x.u===me.u){alert('Você não pode excluir o próprio usuário.');return}if(!confirm('Excluir o usuário '+x.u+'?'))return;S.users.splice(i,1);save();usr()}
 let cdd='';
 function cal(){const D=days(mon),a=filt(),fi=pd(D[0]).getDay(),canE=me.r!=='COLAB';
-const cells=[...Array(fi)].map(()=>'<div></div>').concat(D.map(d=>{const sat=pd(d).getDay()===6,w=a.filter(e=>S.a[e.id+'|'+d]==='W'),f=a.filter(e=>st(e.id,d)==='F').length;
-return`<div class="cd ${sat?'sb':''} ${d===cdd?'sel':''}" onclick="cdd='${d}';cal()"><b>${d.slice(8)}</b>${S.closed&&S.closed[d]?'<small style="color:#991b1b">Sem expediente</small>':''}<small>T ${w.length} · F ${f}</small>${sat&&w.length?`<small>${w.map(e=>esc(e.nome.split(' ')[0])).join(', ')}</small>`:''}</div>`}));
+const cells=[...Array(fi)].map(()=>'<div></div>').concat(D.map(d=>{const sat=pd(d).getDay()===6,w=a.filter(e=>S.a[e.id+'|'+d]==='W'),fl=a.filter(e=>st(e.id,d)==='F'),f=fl.length;
+return`<div class="cd ${sat?'sb':''} ${d===cdd?'sel':''}" onclick="cdd='${d}';cal()"><b>${d.slice(8)}</b>${S.closed&&S.closed[d]?'<small style="color:#991b1b">Sem expediente</small>':''}<small>T ${w.length} · F ${f}</small>${!sat&&pd(d).getDay()!==0&&fl.length?`<small style="color:#991b1b">Folga: ${fl.map(e=>esc(e.nome.split(' ')[0])).join(', ')}</small>`:''}${sat&&w.length?`<small>${w.map(e=>esc(e.nome.split(' ')[0])).join(', ')}</small>`:''}</div>`}));
 let pn='';if(cdd){pn=`<div class="card"><h3>${cdd.split('-').reverse().join('/')} (${DN[pd(cdd).getDay()]})</h3>${canEdit()?`<label><input type="checkbox" ${S.closed&&S.closed[cdd]?'checked':''} onchange="clo('${cdd}',this.checked)"> Dia sem expediente (ninguém trabalha)</label>`:''}${canE?`<div class="tools"><input id="cj" placeholder="Justificativa (obrigatória)" style="min-width:260px"></div>`:''}
-<div class="tw"><table>${a.map(e=>{const v=S.a[e.id+'|'+cdd]||'';return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${canE?'':'disabled'} onchange="setd('${e.id}','${cdd}',this.value)"><option value="" ${v===''?'selected':''}>—</option><option value="W" ${v==='W'?'selected':''}>Trabalha</option><option value="F" ${v==='F'?'selected':''}>Folga</option></select></td></tr>`}).join('')||'<tr><td>Nenhum colaborador.</td></tr>'}</table></div></div>`}
+<div class="tw"><table>${a.map(e=>{const v=S.a[e.id+'|'+cdd]||((((S.xf||{})[e.id])||[]).includes(cdd)?'F':'');return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${canE?'':'disabled'} onchange="setd('${e.id}','${cdd}',this.value)"><option value="" ${v===''?'selected':''}>—</option><option value="W" ${v==='W'?'selected':''}>Trabalha</option><option value="F" ${v==='F'?'selected':''}>Folga</option></select></td></tr>`}).join('')||'<tr><td>Nenhum colaborador.</td></tr>'}</table></div></div>`}
 $('#m').innerHTML=`<div class="top"><h2>Calendário</h2><div class="tools"><button class="g" onclick="pdf()">PDF do mês</button><button class="g" onclick="pdfAll()">PDF de todos os meses</button><button onclick="xl()">Exportar Excel</button></div></div>
 <div class="card"><div class="tools"><input type="month" value="${mon}" onchange="mon=this.value;cdd='';cal()"><select onchange="sec=this.value;cal()">${secOpts(sec)}</select></div>
 <p><small>Sábados em azul mostram quem trabalha. Clique em um dia para marcar trabalho ou folga de cada colaborador. T = trabalham, F = de folga.</small></p>
 <div class="cal">${DN.map(n=>`<div class="ch">${n}</div>`).join('')}${cells.join('')}</div></div>${pn}`}
 function setd(id,d,v){const j=($('#cj')||{}).value?.trim();if(!j){alert('Informe a justificativa antes de alterar.');cal();return}
 const cur=S.a[id+'|'+d]||'',t=new Date().toLocaleString('pt-BR');
-if(canEdit()){if(v)S.a[id+'|'+d]=v;else delete S.a[id+'|'+d];S.hist.push({id,d,ant:cur||'—',nov:v||'—',u:me.u,j,t})}
+if(canEdit()){if(v)S.a[id+'|'+d]=v;else delete S.a[id+'|'+d];{const w=pd(d).getDay();if(w>=1&&w<=5){S.xf=S.xf||{};const L=S.xf[id]=S.xf[id]||[],i=L.indexOf(d);if(v==='F'&&i<0)L.push(d);if(v!=='F'&&i>=0)L.splice(i,1)}}S.hist.push({id,d,ant:cur||'—',nov:v||'—',u:me.u,j,t})}
 else{if(!v){alert('Líderes só podem solicitar Trabalho ou Folga.');cal();return}S.reqs.push({id,d,nov:v,u:me.u,j,t});alert('Solicitação enviada ao administrador.')}
 save();cal()}
 function mx(){const D=days(mon);return[['Colaborador','Setor',...D.map(d=>d.slice(8)+' '+DN[pd(d).getDay()]),'Sáb. trabalhados'],...filt().map(e=>[e.nome,e.setor,...D.map(d=>({W:'T',F:'F',S:'S',N:'-'}[st(e.id,d)])),D.filter(d=>st(e.id,d)==='S').length])]}
