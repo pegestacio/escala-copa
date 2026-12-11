@@ -41,22 +41,40 @@ const pd=s=>new Date(s+'T12:00:00'),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({
 let S,me,view='dash',mon=iso(new Date()).slice(0,7),sec='',q='',wk=0;
 function seed(){return{users:[{u:'admin',p:'admin123',r:'ADMIN',n:'Administração'},{u:'lider',p:'lider123',r:'LIDER',n:'Líder'},{u:'colab',p:'colab123',r:'COLAB',n:'Colaborador'}],
 sectors:[{id:'Secretaria',min:3},{id:'Sala de Matrícula',min:2},{id:'Sala dos Professores',min:1}],emps:[],a:{},pub:{},hist:[],reqs:[]}}
-let sb,uid,wsid,role;
+let sb,uid,wsid,role,mySec=null,snap={};
 const msg=t=>{$('#le').textContent=t};
 async function boot(){if(!window.SUPA_URL||window.SUPA_URL.includes('COLE')){msg('Configure o arquivo config.js com a URL e a chave do Supabase.');return}
 sb=supabase.createClient(SUPA_URL,SUPA_KEY);const{data}=await sb.auth.getSession();if(data.session)await enter(data.session.user)}
+function split(){const sh={},bs={};S.emps.forEach(e=>bs[e.id]=e.setor);
+const mk=k=>sh[k]=sh[k]||(k==='*'?{sectors:[],closed:{},pub:{},reqs:[],hist:[]}:{emps:[],a:{},off:{},xf:{},hist:[]});
+(S.sectors||[]).forEach(x=>mk(x.id));mk('*');sh['*'].sectors=S.sectors||[];sh['*'].closed=S.closed||{};sh['*'].pub=S.pub||{};sh['*'].reqs=S.reqs||[];
+S.emps.forEach(e=>mk(e.setor).emps.push(e));
+Object.keys(S.a).forEach(k=>{const sc=bs[k.split('|')[0]];if(sc)mk(sc).a[k]=S.a[k]});
+Object.keys(S.off||{}).forEach(k=>{const sc=bs[k.split('|')[1]];if(sc)mk(sc).off[k]=S.off[k]});
+Object.keys(S.xf||{}).forEach(id=>{const sc=bs[id];if(sc)mk(sc).xf[id]=S.xf[id]});
+(S.hist||[]).forEach(h=>{if(!h.ts)h.ts=Date.now();if(!h.sc)h.sc=h.id&&bs[h.id]?bs[h.id]:(mySec||'*');mk(h.sc).hist.push(h)});return sh}
+function merge(rows){const T={users:[],sectors:[],emps:[],a:{},off:{},xf:{},hist:[],reqs:[],closed:{},pub:{}};
+rows.forEach(r=>{const d=r.data||{};if(r.sector==='*'){T.sectors=d.sectors||[];T.closed=d.closed||{};T.pub=d.pub||{};T.reqs=d.reqs||[]}else{T.emps.push(...(d.emps||[]));Object.assign(T.a,d.a||{});Object.assign(T.off,d.off||{});Object.assign(T.xf,d.xf||{})}T.hist.push(...(d.hist||[]))});
+T.hist.sort((x,y)=>(x.ts||0)-(y.ts||0));return T}
 async function enter(user){const em=(user.email||'').toLowerCase();uid=user.id;
-const mr=await sb.from('workspace_members').select('workspace,role').eq('email',em),ms=(mr.data||[]).filter(x=>x.workspace!==uid);
-if(ms.length){wsid=ms[0].workspace;role=ms[0].role}else{wsid=uid;role='ADMIN'}
-const{data,error}=await sb.from('workspaces').select('data').eq('owner',wsid).maybeSingle();
-if(error){msg('Erro ao carregar os dados: '+error.message);return}
-let novo=false;S=data&&data.data&&data.data.sectors?data.data:null;
-if(!S){if(role!=='ADMIN'){msg('A equipe ainda não tem dados. Peça ao administrador para entrar primeiro.');return}
-novo=true;S=seed();try{const o=localStorage.getItem(K);if(o&&confirm('Encontramos escalas salvas neste navegador. Importar para a sua conta?')){S=JSON.parse(o)}}catch(e){}}
-S.users=[];S.sectors=S.sectors||[];if(!S.sectors.some(x=>x.id==='Vigia/Inspetoria'))S.sectors.push({id:'Vigia/Inspetoria',min:1});
-me={u:user.email,r:role,n:user.email};$('#login').style.display='none';$('#app').style.display='block';menu();go('dash');if(novo)save()}
-function save(){if(!sb||!wsid)return;const row={data:S,updated_at:new Date().toISOString()};
-(role==='ADMIN'?sb.from('workspaces').upsert({owner:wsid,...row}):sb.from('workspaces').update(row).eq('owner',wsid)).then(r=>{if(r.error)alert('Erro ao salvar na nuvem: '+r.error.message)})}
+const mr=await sb.from('workspace_members').select('workspace,role,sector').eq('email',em),ms=(mr.data||[]).filter(x=>x.workspace!==uid);
+if(ms.length){wsid=ms[0].workspace;role=ms[0].role;mySec=ms[0].sector;if(!mySec){msg('Seu acesso ainda não tem setor definido. Peça ao administrador.');return}}else{wsid=uid;role='ADMIN';mySec=null}
+const q=await sb.from('sector_data').select('sector,data').eq('owner',wsid);
+if(q.error){msg('Erro ao carregar os dados: '+q.error.message);return}
+let novo=false;
+if(q.data&&q.data.length){S=merge(q.data)}else{
+if(role!=='ADMIN'){msg('A equipe ainda não tem dados. Peça ao administrador para entrar primeiro.');return}
+const lg=await sb.from('workspaces').select('data').eq('owner',wsid).maybeSingle();
+novo=true;S=lg.data&&lg.data.data&&lg.data.data.sectors?lg.data.data:seed();
+if(!(lg.data&&lg.data.data&&lg.data.data.sectors)){try{const o=localStorage.getItem(K);if(o&&confirm('Encontramos escalas salvas neste navegador. Importar para a sua conta?')){S=JSON.parse(o)}}catch(e){}}}
+S.users=[];S.sectors=S.sectors||[];S.hist=S.hist||[];S.off=S.off||{};S.xf=S.xf||{};S.closed=S.closed||{};S.pub=S.pub||{};
+if(role==='ADMIN'&&!S.sectors.some(x=>x.id==='Vigia/Inspetoria'))S.sectors.push({id:'Vigia/Inspetoria',min:1});
+if(role!=='ADMIN'){S.sectors=S.sectors.filter(x=>x.id===mySec);if(!S.sectors.length)S.sectors=[{id:mySec,min:1}];S.hist=S.hist.filter(h=>h.sc===mySec)}
+me={u:user.email,r:role,n:user.email};$('#login').style.display='none';$('#app').style.display='block';menu();go('dash');
+if(novo)save();else{snap={};const sh=split();Object.keys(sh).forEach(k=>snap[k]=JSON.stringify(sh[k]))}}
+function save(){if(!sb||!wsid||role==='COLAB')return;const sh=split(),up=[];
+Object.keys(sh).forEach(k=>{if(role!=='ADMIN'&&k!==mySec)return;if(snap[k]===JSON.stringify(sh[k]))return;up.push({owner:wsid,sector:k,data:sh[k],updated_at:new Date().toISOString()})});
+if(up.length)sb.from('sector_data').upsert(up).then(r=>{if(r.error)alert('Erro ao salvar na nuvem: '+r.error.message);else up.forEach(u=>snap[u.sector]=JSON.stringify(u.data))})}
 async function login(){if(!sb){msg('Supabase não configurado.');return}msg('');const{data,error}=await sb.auth.signInWithPassword({email:$('#u').value.trim(),password:$('#p').value});
 if(error){msg('E-mail ou senha incorretos.');return}await enter(data.user)}
 async function signup(){if(!sb){msg('Supabase não configurado.');return}const e=$('#u').value.trim(),p=$('#p').value;if(!e||p.length<6){msg('Informe e-mail e senha com pelo menos 6 caracteres.');return}
@@ -133,7 +151,7 @@ function fe(id){const e=S.emps.find(x=>x.id===id);$('#ft').textContent='Editar c
 function de(id){if(!confirm('Excluir colaborador e toda a sua escala?'))return;S.emps=S.emps.filter(e=>e.id!==id);Object.keys(S.a).forEach(k=>{if(k.startsWith(id+'|'))delete S.a[k]});save();emp()}
 function cob(){const t=iso(new Date()),d0=days(mon).includes(t)?t:days(mon)[0];$('#m').innerHTML=`<div class="top"><h2>Cobertura operacional</h2><input type="date" id="cd" value="${d0}" onchange="cob2(this.value)"></div><div id="cb"></div>`;cob2(d0)}
 function cob2(d){$('#cb').innerHTML=S.sectors.map(s=>{const n=cnt(s.id,d),ok=n>=s.min;return`<div class="card"><div class="tools"><h3 style="margin:0">${esc(s.id)}</h3>
-<label>Mínimo <input type="number" min="0" value="${s.min}" style="width:70px" ${canEdit()?'':'disabled'} onchange="S.sectors.find(x=>x.id==='${s.id}').min=+this.value;save();cob2('${d}')"></label></div>
+<label>Mínimo <input type="number" min="0" value="${s.min}" style="width:70px" ${adm()?'':'disabled'} onchange="S.sectors.find(x=>x.id==='${s.id}').min=+this.value;save();cob2('${d}')"></label></div>
 <div class="al ${ok?'good':'bad'}">Escalados: <b>${n}</b> · Mínimo: <b>${s.min}</b> · ${ok?'Cobertura adequada':'Cobertura insuficiente'}</div></div>`}).join('')}
 function hist(){const rq=S.reqs.map((r,i)=>({...r,i})),nm=id=>(S.emps.find(e=>e.id===id)||{}).nome||'—';
 $('#m').innerHTML=`<div class="top"><h2>Histórico</h2></div>${rq.length?`<div class="card"><h3>Solicitações pendentes</h3>${rq.map(r=>`<div class="al bad">${esc(nm(r.id))} · ${r.d.split('-').reverse().join('/')} → ${r.nov==='W'?'Trabalho':'Folga'} · ${esc(r.u)}: ${esc(r.j)}
@@ -150,7 +168,7 @@ let cdd='';
 function cal(){const D=days(mon),a=filt(),fi=pd(D[0]).getDay(),canE=me.r!=='COLAB';
 const cells=[...Array(fi)].map(()=>'<div></div>').concat(D.map(d=>{const sat=pd(d).getDay()===6,w=a.filter(e=>S.a[e.id+'|'+d]==='W'),fl=a.filter(e=>st(e.id,d)==='F'),f=fl.length;
 return`<div class="cd ${sat?'sb':''} ${d===cdd?'sel':''}" onclick="cdd='${d}';cal()"><b>${d.slice(8)}</b>${S.closed&&S.closed[d]?'<small style="color:#991b1b">Sem expediente</small>':''}<small>T ${w.length} · F ${f}</small>${fl.length?`<small style="color:#991b1b">Folga: ${pd(d).getDay()===0&&fl.length===a.length?'todos':fl.map(e=>n1(e,a)).join(', ')}</small>`:''}${sat&&w.length?`<small style="color:#1e40af">Trab.: ${w.map(e=>n1(e,a)).join(', ')}</small>`:''}</div>`}));
-let pn='';if(cdd){pn=`<div class="card"><h3>${cdd.split('-').reverse().join('/')} (${DN[pd(cdd).getDay()]})</h3>${canEdit()?`<label><input type="checkbox" ${S.closed&&S.closed[cdd]?'checked':''} onchange="clo('${cdd}',this.checked)"> Dia sem expediente (ninguém trabalha)</label>`:''}${canE?`<div class="tools"><input id="cj" placeholder="Justificativa (obrigatória)" style="min-width:260px"></div>`:''}
+let pn='';if(cdd){pn=`<div class="card"><h3>${cdd.split('-').reverse().join('/')} (${DN[pd(cdd).getDay()]})</h3>${adm()?`<label><input type="checkbox" ${S.closed&&S.closed[cdd]?'checked':''} onchange="clo('${cdd}',this.checked)"> Dia sem expediente (ninguém trabalha)</label>`:''}${canE?`<div class="tools"><input id="cj" placeholder="Justificativa (obrigatória)" style="min-width:260px"></div>`:''}
 <div class="tw"><table>${a.map(e=>{const v=S.a[e.id+'|'+cdd]||((((S.xf||{})[e.id])||[]).includes(cdd)?'F':'');return`<tr><td>${esc(e.nome)}</td><td>${esc(e.setor)}</td><td><select ${canE?'':'disabled'} onchange="setd('${e.id}','${cdd}',this.value)"><option value="" ${v===''?'selected':''}>—</option><option value="W" ${v==='W'?'selected':''}>Trabalha</option><option value="F" ${v==='F'?'selected':''}>Folga</option></select></td></tr>`}).join('')||'<tr><td>Nenhum colaborador.</td></tr>'}</table></div></div>`}
 $('#m').innerHTML=`<div class="top"><h2>Calendário</h2><div class="tools"><button onclick="pdfCal()">Calendário em PDF (todos os meses)</button><button class="g" onclick="pdf()">Tabela em PDF (mês)</button><button class="g" onclick="pdfAll()">Tabela em PDF (todos os meses)</button><button onclick="xl()">Exportar Excel</button></div></div>
 <div class="card"><div class="tools"><input type="month" value="${mon}" onchange="mon=this.value;cdd='';cal()"><select onchange="sec=this.value;cal()">${secOpts(sec)}</select></div>
@@ -201,19 +219,21 @@ for(let k=1;k<=n;k++){const m=nm(org,k);mon=m;const sd=satD(),sl={};Object.keys(
 if(S.pub[m]){sk.push(m)}else{L.forEach(x=>{const sc=x.e.setor;stp(x.e.id,x.off,new Set([...sd.filter((d,i)=>sl[sc][i]>=0&&x.pat[sl[sc][i]%per[sc]]),...(sp&&sq[sc]>=0&&x.pat[sq[sc]%per[sc]]?[sp]:[])]),true)});ok.push(m)}}
 mon=org;S.hist.push({id:'—',d:org,ant:'—',nov:'Replicada para '+ok.join(', '),u:me.u,j:'Replicação com rodízio contínuo de sábados',t:new Date().toLocaleString('pt-BR')});save();
 alert('Replicado para: '+(ok.join(', ')||'nenhum mês')+(sk.length?'\nIgnorados (já publicados): '+sk.join(', '):'')+'\n\nOs sábados seguem o rodízio do mês de origem, continuando de onde o mês anterior parou. Revise antes de publicar.');plan()}
-function clo(d,on){if(!canEdit())return;const j=prompt('Justificativa (ex.: recesso, feriado):');if(j===null){cal();return}
+function clo(d,on){if(!adm())return;const j=prompt('Justificativa (ex.: recesso, feriado):');if(j===null){cal();return}
 S.closed=S.closed||{};if(on){S.closed[d]=1;S.emps.forEach(e=>{S.a[e.id+'|'+d]='F'})}else{delete S.closed[d];S.emps.forEach(e=>{delete S.a[e.id+'|'+d]})}
 S.hist.push({id:'—',d,ant:on?'Dia normal':'Sem expediente',nov:on?'Sem expediente':'Dia normal',u:me.u,j:j.trim()||'—',t:new Date().toLocaleString('pt-BR')});save();cal()}
 async function eq(){$('#m').innerHTML='<div class="top"><h2>Equipe</h2></div><div class="card">Carregando…</div>';
-const{data,error}=await sb.from('workspace_members').select('id,email,role').eq('workspace',wsid).order('created_at');
-if(error){$('#m').innerHTML='<div class="al bad">Erro: '+esc(error.message)+'. Rode o arquivo supabase-equipe.sql no Supabase.</div>';return}
-$('#m').innerHTML=`<div class="top"><h2>Equipe</h2></div><div class="card"><h3>Convidar pessoa</h3><div class="tools"><input id="ie" type="email" placeholder="E-mail da pessoa"><select id="ir"><option value="LIDER">Líder (monta a escala)</option><option value="COLAB">Colaborador (só consulta)</option></select><button onclick="inv()">Convidar</button></div>
-<p><small>A pessoa deve clicar em Criar conta com esse mesmo e-mail (ou entrar, se já tiver conta) e passa a ver a sua equipe.</small></p></div>
-<div class="card tw"><table><tr><th>E-mail</th><th>Perfil</th><th></th></tr>${data.map(x=>`<tr><td>${esc(x.email)}</td><td>${x.role==='LIDER'?'Líder':'Colaborador'}</td><td><button class="d" onclick="rmv('${x.id}')">Remover</button></td></tr>`).join('')||'<tr><td colspan="3">Ninguém convidado ainda.</td></tr>'}</table></div>`}
-async function inv(){const e=$('#ie').value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(e)){alert('Informe um e-mail válido.');return}
-if(e===(me.u||'').toLowerCase()){alert('Este é o seu próprio e-mail.');return}
-const{error}=await sb.from('workspace_members').insert({workspace:wsid,email:e,role:$('#ir').value});
+const{data,error}=await sb.from('workspace_members').select('id,email,role,sector').eq('workspace',wsid).order('created_at');
+if(error){$('#m').innerHTML='<div class="al bad">Erro: '+esc(error.message)+'. Rode o arquivo supabase-setores.sql no Supabase.</div>';return}
+const so=v=>S.sectors.map(x=>`<option ${v===x.id?'selected':''}>${esc(x.id)}</option>`).join('');
+$('#m').innerHTML=`<div class="top"><h2>Equipe</h2></div><div class="card"><h3>Dar acesso a uma pessoa</h3><div class="tools"><input id="ie" type="email" placeholder="E-mail da pessoa"><select id="ir"><option value="LIDER">Líder (monta a escala do setor)</option><option value="COLAB">Colaborador (só consulta o setor)</option></select><select id="is">${so('')}</select><button onclick="inv()">Convidar</button></div>
+<p><small>A pessoa vê e cadastra somente os colaboradores do setor escolhido. Ela não enxerga os outros setores. Ela deve clicar em Criar conta com esse e-mail (ou entrar, se já tiver conta).</small></p></div>
+<div class="card tw"><table><tr><th>E-mail</th><th>Perfil</th><th>Setor</th><th></th></tr>${data.map(x=>`<tr><td>${esc(x.email)}</td><td>${x.role==='LIDER'?'Líder':'Colaborador'}</td><td><select onchange="msec('${x.id}',this.value)"><option value="">— definir —</option>${so(x.sector)}</select></td><td><button class="d" onclick="rmv('${x.id}')">Remover</button></td></tr>`).join('')||'<tr><td colspan="4">Ninguém convidado ainda.</td></tr>'}</table></div>`}
+async function inv(){const e=$('#ie').value.trim().toLowerCase(),sc=$('#is').value;if(!/^\S+@\S+\.\S+$/.test(e)){alert('Informe um e-mail válido.');return}
+if(!sc){alert('Escolha o setor.');return}if(e===(me.u||'').toLowerCase()){alert('Este é o seu próprio e-mail.');return}
+const{error}=await sb.from('workspace_members').insert({workspace:wsid,email:e,role:$('#ir').value,sector:sc});
 if(error){alert(error.code==='23505'?'Esse e-mail já foi convidado.':'Erro: '+error.message);return}eq()}
+async function msec(id,v){const{error}=await sb.from('workspace_members').update({sector:v||null}).eq('id',id);if(error)alert('Erro: '+error.message)}
 async function rmv(id){if(!confirm('Remover o acesso desta pessoa?'))return;const{error}=await sb.from('workspace_members').delete().eq('id',id);if(error)alert('Erro: '+error.message);eq()}
 const n1=(e,a)=>{const p=e.nome.trim().split(/\s+/),d=a.filter(x=>x.nome.trim().split(/\s+/)[0]===p[0]).length>1;return esc(d&&p.length>1?p[0]+' '+p[p.length-1][0]+'.':p[0])};
 const xd=id=>{const D=days(mon),a=addD(D[0],-6),b=addD(D[D.length-1],6);return(((S.xf||{})[id])||[]).filter(d=>d>=a&&d<=b).sort()};

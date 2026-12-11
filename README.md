@@ -11,3 +11,9 @@ Cada administrador vê somente a própria equipe e as próprias escalas.
 5. Faça commit e push. A Vercel publica sozinha.
 
 Cada pessoa cria a própria conta em "Criar conta" na tela de login.
+
+## Equipe (líderes e colaboradores)
+Rode também o `supabase-equipe.sql` no SQL Editor. Depois, em Equipe, convide pelo e-mail: Líder monta a escala; Colaborador só consulta.
+
+## Acesso por setor
+Rode o `supabase-setores.sql`. Em Equipe, ao convidar, escolha o setor: a pessoa só vê e cadastra os colaboradores desse setor.
